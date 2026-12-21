@@ -192,7 +192,7 @@
       <button id="replay">↺ Rejouer</button>
       <button id="skip">⏭ Passer</button>
       <span class="label">Vitesse</span>
-      <input id="speed" type="range" min="0" max="100" value="60">
+      <input id="speed" type="range" min="0" max="100" value="25">
     </div>
     <div id="boardBox">
       <canvas id="board" width="680" height="680"></canvas>
@@ -239,12 +239,12 @@ N = 8  # taille de l'échiquier
 MOVES = [(-2, 1), (-1, 2), (1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1)]
 
 # visited[ligne][colonne] : True si la case est déjà visitée.
-`, tests: `# check(libellé, lambda: valeur, attendu) vérifie un résultat.
-# show_board(grille, ligne, colonne) · show_path(cases)
 
-# C = cavalier, x = case visitée, . = case libre
+# Dessin -> grille visited (C = cavalier, x = case visitée, . = case libre)
 def grid(rows):
     return [[ch != "." for ch in row] for row in rows]
+`, tests: `# check(libellé, lambda: valeur, attendu) vérifie un résultat.
+# show_board(grille, ligne, colonne) · show_path(cases)
 
 SEUL_4_4 = grid([
     "........",
@@ -274,13 +274,13 @@ const N = 8; // taille de l'échiquier
 const MOVES: Square[] = [[-2, 1], [-1, 2], [1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1]];
 
 // visited[ligne][colonne] : true si la case est déjà visitée.
-`, tests: `// check(libellé, () => valeur, attendu) vérifie un résultat.
-// showBoard(grille, ligne, colonne) · showPath(cases)
 
-// C = cavalier, x = case visitée, . = case libre
+// Dessin -> grille visited (C = cavalier, x = case visitée, . = case libre)
 function grid(rows: string[]): boolean[][] {
   return rows.map(row => [...row].map(ch => ch !== "."));
 }
+`, tests: `// check(libellé, () => valeur, attendu) vérifie un résultat.
+// showBoard(grille, ligne, colonne) · showPath(cases)
 
 const SEUL_4_4 = grid([
   "........",
@@ -723,7 +723,7 @@ async function run(remote) {
       await runPython(code, tests);
     } else await runTs(code, tests);
   } catch (e) { log(String(e && e.message || e), "err"); }
-  if (stats.total) log(`\n${stats.ok}/${stats.total} vérifications OK`, stats.ok === stats.total ? "ok" : "ko");
+  if (stats.total) log(`\nTests réussis : ${stats.ok}/${stats.total}`, stats.ok === stats.total ? "ok" : "ko");
   if (queue.length) replay(); else { drawEmpty(); $("boardLabel").textContent = ""; }
   running = false; $("run").disabled = false;
   if (pendingRun) { const r = pendingRun; pendingRun = null; run(r); }
