@@ -35,7 +35,6 @@
   button:disabled { opacity: .5; cursor: default; }
   :focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
   .label { color: var(--muted); font-size: 12px; }
-  #langBadge { padding: 3px 10px; border: 1px solid var(--edge); border-radius: 4px; color: var(--ink); }
 
   main { display: grid; height: calc(100% - 44px);
     grid-template-columns: minmax(0, 33fr) 4px minmax(0, 33fr) 4px minmax(0, 34fr); }
@@ -139,7 +138,6 @@
   <h1>Entretien intermédiaire Galadrim</h1>
   <div id="peers"></div>
   <button id="share">Lancer une session</button>
-  <span id="langBadge"></span>
   <button id="run" class="primary" title="⌘/Ctrl + Entrée">▶ Exécuter</button>
 </header>
 <div id="sharePanel" class="pop" hidden>
@@ -200,8 +198,6 @@ const OLD_DEFAULTS = ["# Ton code ici\n", "# Les tests seront collés ici\n", "/
 function savedText(l, k) { const v = store.get(`ed-${l}-${k}`); return v === null || OLD_DEFAULTS.includes(v) ? "" : v; }
 let lang = store.get("ed-lang") === "ts" ? "ts" : "py";
 let focused = "code"; // panneau où se trouve le curseur
-const LANG_NAMES = { py: "Python", ts: "TypeScript" };
-$("langBadge").textContent = LANG_NAMES[lang];
 
 let docs = {};
 function makeDocs() {
@@ -271,7 +267,7 @@ applyCols();
 
 function setLang(l, fromRemote) {
   lang = l;
-  $("sessLang").value = l; $("langBadge").textContent = LANG_NAMES[l];
+  $("sessLang").value = l;
   if (shared) docs = shared.docs[l];
   else { store.set("ed-lang", l); makeDocs(); }
   for (const k of ["code", "tests"]) { editors[k].swapDoc(docs[k]); editors[k].setOption("indentUnit", l === "py" ? 4 : 2); }
@@ -622,7 +618,6 @@ $("leave").addEventListener("click", async () => {
 async function joinSession(secret) {
   // En session, le langage n'est réglable que par l'hôte (dans l'encadré de session), le candidat le voit seulement
   $("share").hidden = true; $("share").textContent = "Lien de session";
-  $("langBadge").textContent = LANG_NAMES[lang];
   setWaiting("Connexion à la session…");
   const [Y] = await Promise.all([import(YJS_URL), loadScript(MQTT_URL)]);
   const room = await deriveRoom(secret);
