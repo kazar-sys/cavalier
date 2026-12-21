@@ -26,9 +26,9 @@
     font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   body { display: flex; flex-direction: column; }
   header, #brief { flex: none; }
-  #brief { padding: 8px 14px 9px; background: var(--panel); border-bottom: 1px solid var(--line);
+  #brief { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; align-items: start;
+    padding: 8px 14px 9px; background: var(--panel); border-bottom: 1px solid var(--line);
     font-size: 12.5px; line-height: 1.5; color: var(--muted); }
-  #brief { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; align-items: start; }
   #brief ul, #brief ol { margin: 0; padding-left: 18px; }
   #brief code { font: 11.5px var(--mono); color: #9cdcfe; }
   html[data-lang="py"] #brief .ts, html[data-lang="ts"] #brief .py { display: none; }
@@ -44,7 +44,7 @@
   #run { display: inline-flex; align-items: center; gap: 8px; }
   kbd { font: 11px/1 -apple-system, BlinkMacSystemFont, sans-serif; padding: 3px 5px; border-radius: 3px;
     background: rgba(255,255,255,.18); color: #fff; letter-spacing: .02em; }
-  button, select, label:has(select), input[type=checkbox], input[type=radio] { cursor: pointer; }
+  label:has(select) { cursor: pointer; }
   button:disabled { opacity: .5; cursor: default; }
   :focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
   .label { color: var(--muted); font-size: 12px; }
@@ -56,7 +56,7 @@
   .gutter::after { content: ""; position: absolute; inset: 0 -4px; } /* zone de saisie plus large */
   .gutter:hover, .gutter.drag { background: var(--accent); }
   body.resizing { cursor: col-resize; user-select: none; }
-  body.resizing iframe, body.resizing .CodeMirror { pointer-events: none; }
+  body.resizing .CodeMirror { pointer-events: none; }
   .ptitle { height: 35px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 14px;
     background: var(--panel); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; }
   .pane.on .ptitle { color: var(--ink); box-shadow: inset 0 1px 0 var(--accent); background: var(--bg); }
@@ -243,10 +243,9 @@ document.addEventListener("pointerdown", e => {
 // ---------------------------------------------------------------------------
 // Éditeur : deux documents (Code, Tests) par langage
 // ---------------------------------------------------------------------------
-// Anciens commentaires par défaut : retirés s'ils sont encore en tête d'un texte enregistré
-const OLD_DEFAULTS = ["# Ton code ici\n", "# Les tests seront collés ici\n", "// Ton code ici\n", "// Les tests seront collés ici\n"];
-const oldPrefix = v => OLD_DEFAULTS.find(o => v.startsWith(o));
-// Étape 0 de l'exercice : contenu de départ des panneaux (nouvelle session, ou page jamais utilisée)
+const LANGS = ["py", "ts"], DOCS = ["code", "tests"];
+const indentOf = l => l === "py" ? 4 : 2;
+// Étape 0 de l'exercice : contenu de départ des panneaux
 const STEP0 = {
   py: { code: `N = 8
 
@@ -296,13 +295,6 @@ showBoard(CAVALIER_EN_4_4, 4, 4);
 showPath([[4, 4], [2, 5], [0, 4]]);
 ` },
 };
-// Texte d'un panneau hors session : ce qui a été tapé, ou l'étape 0 si le panneau est vide
-function savedText(l, k) {
-  let v = store.get(`ed-${l}-${k}`) ?? "";
-  const o = oldPrefix(v);
-  if (o) v = v.slice(o.length);
-  return v.trim() ? v : STEP0[l][k];
-}
 let lang = store.get("ed-lang") === "ts" ? "ts" : "py";
 document.documentElement.dataset.lang = lang;
 let focused = "code"; // panneau où se trouve le curseur
@@ -364,21 +356,10 @@ function defineVsMode(name, baseSpec, lang) {
 defineVsMode("vs-py", { name: "python", version: 3 }, "py");
 defineVsMode("vs-ts", { name: "javascript", typescript: true }, "ts");
 
-let docs = {};
-function makeDocs() {
-  const mode = "vs-" + lang;
-  for (const k of ["code", "tests"]) {
-    docs[k] = CodeMirror.Doc(savedText(lang, k), mode);
-    const key = `ed-${lang}-${k}`;
-    docs[k].on("change", d => store.set(key, d.getValue()));
-  }
-}
-if (secretFromHash()) docs = { code: CodeMirror.Doc(""), tests: CodeMirror.Doc("") };
-else {
-  // Hors session, chaque ouverture de la page repart de l'étape 0 à jour (le texte tapé ne sert qu'au changement de langage)
-  for (const l of ["py", "ts"]) for (const k of ["code", "tests"]) store.remove(`ed-${l}-${k}`);
-  makeDocs();
-}
+// Hors session, les quatre documents vivent en mémoire : chaque ouverture de la page repart de l'étape 0
+const soloDocs = Object.fromEntries(LANGS.map(l =>
+  [l, Object.fromEntries(DOCS.map(k => [k, CodeMirror.Doc(STEP0[l][k], "vs-" + l)]))]));
+let docs = secretFromHash() ? { code: CodeMirror.Doc(""), tests: CodeMirror.Doc("") } : soloDocs[lang];
 
 // Retour arrière dans l'indentation : recule jusqu'au cran précédent, comme VS Code
 function backspaceIndent(cm) {
@@ -393,11 +374,10 @@ function backspaceIndent(cm) {
 const editors = {};
 for (const [k, id] of [["code", "edCode"], ["tests", "edTests"]]) {
   const cm = CodeMirror($(id), {
-    lineNumbers: true, indentUnit: lang === "py" ? 4 : 2, tabSize: 4, matchBrackets: true, theme: "vsdark",
+    lineNumbers: true, indentUnit: indentOf(lang), tabSize: 4, matchBrackets: true, theme: "vsdark",
     extraKeys: {
       Tab: cm => cm.execCommand(cm.somethingSelected() ? "indentMore" : "insertSoftTab"),
       Backspace: backspaceIndent,
-      "Cmd-Enter": () => run(), "Ctrl-Enter": () => run(), "Cmd-S": () => run(), "Ctrl-S": () => run(),
     },
   });
   cm.swapDoc(docs[k]);
@@ -427,11 +407,12 @@ document.querySelectorAll(".gutter").forEach(g => {
     g.classList.add("drag"); document.body.classList.add("resizing");
     const total = $("main").clientWidth - 8, startX = e.clientX, start = cols.slice();
     const sum = start[i] + start[i + 1];
+    let frame = 0;
     const move = ev => {
       const d = (ev.clientX - startX) / total * 100;
       const left = Math.min(sum - COL_MIN, Math.max(COL_MIN, start[i] + d));
       cols[i] = left; cols[i + 1] = sum - left;
-      applyCols();
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; applyCols(); }); // une mise en page par image
     };
     const up = () => {
       g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up);
@@ -447,13 +428,13 @@ applyCols();
 function setLang(l, fromRemote) {
   lang = l; document.documentElement.dataset.lang = l;
   $("sessLang").value = l;
-  if (shared) docs = shared.docs[l];
-  else { store.set("ed-lang", l); makeDocs(); }
-  for (const k of ["code", "tests"]) { editors[k].swapDoc(docs[k]); editors[k].setOption("indentUnit", l === "py" ? 4 : 2); }
+  docs = (shared ? shared.docs : soloDocs)[l];
+  if (!shared) store.set("ed-lang", l);
+  for (const k of DOCS) { editors[k].swapDoc(docs[k]); editors[k].setOption("indentUnit", indentOf(l)); }
   if (shared) { if (!fromRemote) shared.langChanged(l); shared.viewChanged(); }
-  if (l === "py") getPyodide().catch(() => {});
+  preload(l);
 }
-// Exécuter : ⌘S / Ctrl S (et ⌘/Ctrl + Entrée), partout dans la page
+// Exécuter : ⌘S / Ctrl S (et ⌘/Ctrl + Entrée), partout dans la page, éditeurs compris
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 $("runKey").textContent = IS_MAC ? "⌘S" : "Ctrl S";
 document.addEventListener("keydown", e => {
@@ -489,15 +470,18 @@ $("clear").addEventListener("click", () => { $("console").textContent = ""; });
 // Échiquier : file d'affichages produite par show_path / show_board
 // ---------------------------------------------------------------------------
 const cv = $("board"), ctx = cv.getContext("2d"), S = cv.width / N;
+const center = ([r, c]) => [c * S + S / 2, r * S + S / 2]; // centre d'une case, en pixels
 let queue = [], qi = 0, step = 0, timer = null;
 let running = false, pendingRun = null; // exécution en cours, et celle demandée pendant
+let locked = false; // session terminée ou refusée dans cet onglet : plus d'exécution
 
-function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const LIGHT = css("--light"), DARK = css("--dark"); // lues une fois : l'échiquier est redessiné à chaque image d'un saut
 function inside(p) { return Array.isArray(p) && p.length === 2 && p[0] >= 0 && p[0] < N && p[1] >= 0 && p[1] < N; }
 
 function drawSquares(tint) {
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
-    ctx.fillStyle = (r + c) % 2 ? css("--dark") : css("--light");
+    ctx.fillStyle = (r + c) % 2 ? DARK : LIGHT;
     ctx.fillRect(c * S, r * S, S, S);
     if (tint && tint(r, c)) { ctx.fillStyle = "rgba(47,91,211,0.30)"; ctx.fillRect(c * S, r * S, S, S); }
   }
@@ -511,7 +495,7 @@ const KNIGHT = {
   nostril: new Path2D("M9.5,25.5 A0.5,0.5 0 1 1 8.5,25.5 A0.5,0.5 0 1 1 9.5,25.5 z"),
   eye: new Path2D("M15,15.5 A0.5,1.5 0 1 1 14,15.5 A0.5,1.5 0 1 1 15,15.5 z"),
 };
-function drawKnight(r, c) { drawKnightAt(c * S + S / 2, r * S + S / 2, 1); }
+function drawKnight(r, c) { drawKnightAt(...center([r, c]), 1); }
 // Cavalier centré sur (x, y) en pixels, agrandi de scale (pendant un saut)
 function drawKnightAt(x, y, scale) {
   const k = S * 0.78 / 40 * scale;
@@ -527,9 +511,7 @@ function drawKnightAt(x, y, scale) {
   ctx.transform(0.866, 0.5, -0.5, 0.866, 9.693, -5.173); ctx.fill(KNIGHT.eye); ctx.stroke(KNIGHT.eye);
   ctx.restore();
 }
-function drawEmpty() { drawSquares(); }
 
-const center = ([r, c]) => [c * S + S / 2, r * S + S / 2];
 const isJump = (a, b) => { const dr = Math.abs(a[0] - b[0]), dc = Math.abs(a[1] - b[1]); return (dr === 1 && dc === 2) || (dr === 2 && dc === 1); };
 
 // Parcours jusqu'à la case n. t < 1 : le cavalier est en plein saut vers la case n (0 = départ, 1 = arrivé).
@@ -554,12 +536,13 @@ function drawPath(path, n, t = 1) {
     line(a, b, [ax, ay], pos);
   }
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  landed.forEach(([r, c], i) => {
+  ctx.font = `700 ${S * 0.23}px -apple-system, sans-serif`;
+  landed.forEach((sq, i) => {
     if (!flying && i === landed.length - 1) return; // le cavalier est posé dessus
+    const [x, y] = center(sq);
     ctx.fillStyle = "#75603f"; // marron de no-made (--brown)
-    ctx.beginPath(); ctx.arc(c * S + S / 2, r * S + S / 2, S * 0.24, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#fff"; ctx.font = `700 ${S * 0.23}px -apple-system, sans-serif`;
-    ctx.fillText(String(i + 1), c * S + S / 2, r * S + S / 2 + 1);
+    ctx.beginPath(); ctx.arc(x, y, S * 0.24, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.fillText(String(i + 1), x, y + 1);
   });
   if (!pos) return;
   if (lift) { // ombre au sol pendant le saut
@@ -652,6 +635,10 @@ function loadScript(src) {
 }
 
 let stats = { ok: 0, total: 0 };
+function report(ok) { stats.total++; if (ok) stats.ok++; }
+const TS_URL = "https://cdn.jsdelivr.net/npm/typescript@5.6.3/lib/typescript.js";
+// Charge à l'avance le moteur du langage choisi, pour que la première exécution ne l'attende pas
+function preload(l) { (l === "py" ? getPyodide() : loadScript(TS_URL)).catch(() => {}); }
 let pyPromise = null;
 function getPyodide() {
   if (!pyPromise) pyPromise = (async () => {
@@ -662,7 +649,7 @@ function getPyodide() {
     py.registerJsModule("_board", {
       push_path: s => api.pushPath(JSON.parse(s)),
       push_grid: (s, r, c) => api.pushGrid(JSON.parse(s), r, c),
-      report: ok => { stats.total++; if (ok) stats.ok++; },
+      report,
     });
     return py;
   })();
@@ -717,7 +704,7 @@ async function runPython(code, tests) {
 }
 
 async function runTs(code, tests) {
-  if (!window.ts) await loadScript("https://cdn.jsdelivr.net/npm/typescript@5.6.3/lib/typescript.js");
+  if (!window.ts) await loadScript(TS_URL);
   const ts = window.ts;
   const sep = "\n;\n";
   const full = code + sep + tests;
@@ -732,17 +719,15 @@ async function runTs(code, tests) {
     return;
   }
   const fmt = x => typeof x === "string" ? x : JSON.stringify(x);
-  const cons = {
-    log: (...a) => log(a.map(fmt).join(" ")), info: (...a) => log(a.map(fmt).join(" ")),
-    warn: (...a) => log(a.map(fmt).join(" ")), error: (...a) => log(a.map(fmt).join(" "), "err"),
-  };
+  const say = cls => (...a) => log(a.map(fmt).join(" "), cls);
+  const cons = { log: say(), info: say(), warn: say(), error: say("err") };
   const norm = x => JSON.stringify(x === undefined ? null : x);
   function check(label, value, expected) {
     let got;
     try { got = typeof value === "function" ? value() : value; }
-    catch (e) { stats.total++; log(`✗ ${label} : erreur ${e && e.message || e}`); return false; }
+    catch (e) { report(false); log(`✗ ${label} : erreur ${e && e.message || e}`); return false; }
     const ok = norm(got) === norm(expected);
-    stats.total++; if (ok) stats.ok++;
+    report(ok);
     log(ok ? `✓ ${label}` : `✗ ${label} : attendu ${norm(expected)}, obtenu ${norm(got)}`);
     return ok;
   }
@@ -754,7 +739,7 @@ async function runTs(code, tests) {
 
 // remote : exécution demandée par l'autre participant d'une session partagée ({ lang, code, tests, by })
 async function run(remote) {
-  if (shared && shared.isEnded()) return;
+  if (locked) return;
   if (running) { if (remote) pendingRun = remote; return; }
   if (remote && remote.lang !== lang) setLang(remote.lang, true);
   running = true; $("run").disabled = true;
@@ -770,7 +755,7 @@ async function run(remote) {
     } else await runTs(code, tests);
   } catch (e) { log(String(e && e.message || e), "err"); }
   if (stats.total) log(`\nTests réussis : ${stats.ok}/${stats.total}`, stats.ok === stats.total ? "ok" : "ko");
-  if (queue.length) replay(); else { drawEmpty(); }
+  if (queue.length) replay(); else drawSquares();
   running = false; $("run").disabled = false;
   if (pendingRun) { const r = pendingRun; pendingRun = null; run(r); }
 }
@@ -785,10 +770,7 @@ const PUBLIC_URL = "https://kazar-sys.github.io/cavalier/";
 const YJS_URL = "https://cdn.jsdelivr.net/npm/yjs@13.6.31/+esm";
 const MQTT_URL = "https://cdn.jsdelivr.net/npm/mqtt@5.15.2/dist/mqtt.min.js";
 const BROKERS = ["wss://broker.hivemq.com:8884/mqtt", "wss://broker.emqx.io:8084/mqtt"];
-const LANGS = ["py", "ts"], DOCS = ["code", "tests"];
-const PALETTE = ["#0b8a7a", "#c2255c", "#e67700", "#1971c2", "#5c940d"];
-const colorOf = (role, name) => role === "host" ? "#7048e8" : role === "guest" ? "#d9480f"
-  : PALETTE[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % PALETTE.length];
+const colorOf = role => role === "host" ? "#7048e8" : "#d9480f";
 
 const b64 = {
   enc(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); },
@@ -823,13 +805,12 @@ async function createSession() {
     const secret = randId(18), room = await deriveRoom(secret), ydoc = new Y.Doc(), who = randId(8);
     ydoc.transact(() => {
       for (const l of LANGS) for (const k of DOCS)
-        ydoc.getText(`${l}-${k}`).insert(0, savedText(l, k));
+        ydoc.getText(`${l}-${k}`).insert(0, soloDocs[l][k].getValue());
       ydoc.getMap("meta").set("lang", lang);
       ydoc.getMap("meta").set("hostWho", who); // place de l'hôte réservée à ce navigateur
     });
     store.set(`room-${room.id}-who`, who);
     store.set(`room-${room.id}`, b64.enc(Y.encodeStateAsUpdate(ydoc)));
-    store.set(`room-${room.id}-host`, "1");
     store.set("share-open", "1");
     location.hash = secret; // → hashchange → rechargement en mode partagé
   } catch (e) {
@@ -845,7 +826,6 @@ function shareLink() {
 }
 $("share").addEventListener("click", () => {
   if (!shared) { createSession(); return; }
-  $("shareLink").value = shareLink();
   $("sharePanel").hidden = !$("sharePanel").hidden;
 });
 $("copyLink").addEventListener("click", async () => {
@@ -879,44 +859,34 @@ async function joinSession(secret) {
   const saved = store.get(`room-${room.id}`);
   if (saved) { try { Y.applyUpdate(ydoc, b64.dec(saved), "storage"); } catch { /* état local illisible : ignoré */ } }
   const meta = ydoc.getMap("meta");
+  const setMeta = (k, v) => ydoc.transact(() => meta.set(k, v), "local");
   if (meta.get("ended")) { showEnded(); return; }
-  // Rôle : celui qui a créé la session est l'hôte (son prénom vient de son navigateur),
-  // les autres sont candidats (prénom saisi par l'hôte, partagé dans la session)
-  const isHost = store.get(`room-${room.id}-host`) === "1" || store.get(`room-${room.id}-name`) === "Recruteur";
+  // Deux places, chacune réservée à un navigateur (« who ») : l'hôte, qui a créé la session (hostWho),
+  // et le candidat, premier autre navigateur à la rejoindre (guestWho). Tout autre navigateur est refusé.
+  const myWho = store.get(`room-${room.id}-who`) || randId(8);
+  store.set(`room-${room.id}-who`, myWho);
+  const isHost = meta.get("hostWho") === myWho;
+  const seatKey = role => role === "host" ? "hostWho" : "guestWho";
+  const seatTaken = (role, who) => { const w = meta.get(seatKey(role)); return !!w && w !== who; };
+  const refused = new Set(); // ids d'onglets des navigateurs refusés : leurs messages sont ignorés
+  // Prénoms : celui de l'hôte vient de son navigateur, celui du candidat est saisi par l'hôte et partagé dans la session
   const hostName = () => (store.get("my-name") || "").trim() || "Simon";
   const guestName = () => String(meta.get("guest") || "").trim().slice(0, 30) || "Candidat";
   const me = { id: randId(6), role: isHost ? "host" : "guest" };
   me.name = isHost ? hostName() : guestName();
-  me.color = colorOf(me.role, me.name);
-  const peers = new Map();   // id → { name, color, lang, doc, sel, seen }
+  const peers = new Map();   // id → { name, role, lang, doc, sel, seen }
   const online = new Set();  // brokers connectés
   let ready = !!meta.get("lang"), ended = false;
-  // Deux places : un navigateur hôte, un navigateur candidat. « who » identifie le navigateur (ses onglets partagent la place),
-  // l'ancienneté dans la session départage deux navigateurs pour la même place : le dernier arrivé est refusé.
-  const myWho = store.get(`room-${room.id}-who`) || randId(8);
-  store.set(`room-${room.id}-who`, myWho);
-  const joinedAt = Date.now();
-  const refused = new Set(); // ids d'onglets d'un navigateur en trop : ignorés
-  // Places réservées : l'hôte à son navigateur dès la création, le candidat au premier navigateur que l'hôte voit arriver
-  const seatKey = role => role === "host" ? "hostWho" : "guestWho";
-  const seatTaken = (role, who) => { const w = meta.get(seatKey(role)); return !!w && w !== who; };
 
   // --- Liaison CodeMirror ↔ Y.Text, un document par langage et par onglet ---
-  const ytexts = {}, sdocs = {};
-  // Sessions créées avant la suppression des commentaires par défaut : on les retire (édition normale, donc partagée)
-  function cleanOld() {
-    for (const l of LANGS) for (const k of DOCS) {
-      const d = sdocs[l][k], o = oldPrefix(d.getValue());
-      if (o) d.replaceRange("", d.posFromIndex(0), d.posFromIndex(o.length));
-    }
-  }
+  const sdocs = {};
   let applyingRemote = false;
   for (const l of LANGS) {
-    ytexts[l] = {}; sdocs[l] = {};
+    sdocs[l] = {};
     for (const k of DOCS) {
       const yt = ydoc.getText(`${l}-${k}`);
       const d = CodeMirror.Doc(yt.toString(), "vs-" + l);
-      ytexts[l][k] = yt; sdocs[l][k] = d;
+      sdocs[l][k] = d;
       // Local → Yjs : on reporte la différence entre les deux textes (robuste aux changements groupés)
       d.on("change", () => {
         if (applyingRemote) return;
@@ -955,28 +925,39 @@ async function joinSession(secret) {
   }
 
   // --- Transport ---
-  const seen = new Set();
+  const seen = new Set(); // débuts de messages déjà traités (le vecteur d'initialisation, unique par message)
   let clients = [];
-  async function send(msg) {
-    msg.mid = randId(9); msg.from = me.id;
-    seen.add(msg.mid);
+  // Chiffre un message ; ses copies (renvoyées par chacun des deux brokers) seront reconnues sans être déchiffrées
+  async function pack(msg) {
+    msg.from = me.id;
     const data = await seal(room.key, msg);
-    for (const c of clients) if (c.connected) c.publish(room.topic, data, { qos: 0 });
+    seen.add(data.slice(0, 16));
+    return data;
+  }
+  async function send(msg, only) {
+    const data = await pack(msg);
+    for (const c of only ? [only] : clients) if (c.connected) c.publish(room.topic, data, { qos: 0 });
   }
   // Message conservé par les serveurs relais : quiconque ouvre le lien ensuite le reçoit dès sa connexion
   async function sendRetained(msg) {
-    msg.mid = randId(9); msg.from = me.id;
-    seen.add(msg.mid);
-    const data = await seal(room.key, msg);
+    const data = await pack(msg);
     const acks = clients.filter(c => c.connected).map(c => new Promise(ok => c.publish(room.topic, data, { qos: 1, retain: true }, ok)));
     await Promise.race([Promise.all(acks), new Promise(ok => setTimeout(ok, 3000))]);
   }
   const fullState = () => b64.enc(Y.encodeStateAsUpdate(ydoc));
   const hasContent = () => !!meta.get("lang");
+  // Le contenu de la session est là : on l'affiche, et un candidat réserve sa place si elle est libre
+  function becomeReady() {
+    ready = true;
+    setLang(meta.get("lang"), true);
+    setWaiting(null);
+    if (!isHost && !meta.get("guestWho")) setMeta("guestWho", myWho);
+    render();
+  }
   function applyUpdate(u) {
     if (ended) return;
     try { Y.applyUpdate(ydoc, b64.dec(u), "remote"); } catch { return; }
-    if (!ready && hasContent()) { ready = true; setLang(meta.get("lang"), true); setWaiting(null); cleanOld(); render(); }
+    if (!ready && hasContent()) becomeReady();
   }
 
   let outbox = [], flushTimer = null, saveTimer = null;
@@ -991,8 +972,9 @@ async function joinSession(secret) {
     }, 40);
   });
   meta.observe(ev => {
-    if (!ended && seatTaken(me.role, myWho)) { full(); return; }
-    if (meta.get("ended")) { if (ev.transaction.origin !== "local") finish(); return; }
+    if (ended) return;
+    if (seatTaken(me.role, myWho)) { close("Session complète", true); return; }
+    if (meta.get("ended")) { if (ev.transaction.origin !== "local") close(); return; }
     if (!isHost && me.name !== guestName()) { me.name = guestName(); render(); sendPresence(); }
     if (ev.transaction.origin !== "local" && document.activeElement !== $("guestName")) $("guestName").value = meta.get("guest") || "";
     const l = meta.get("lang");
@@ -1002,9 +984,9 @@ async function joinSession(secret) {
   // --- Présence : qui est là, sur quel onglet, où est son curseur ---
   let presTimer = null;
   function presence() {
-    const d = docs[focused], yt = ytexts[lang][focused];
+    const d = docs[focused], yt = ydoc.getText(`${lang}-${focused}`);
     const rel = i => Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(yt, i));
-    return { t: "pres", name: me.name, role: me.role, who: myWho, age: Date.now() - joinedAt, lang, doc: focused,
+    return { t: "pres", name: me.name, role: me.role, who: myWho, lang, doc: focused,
       sel: { a: rel(d.indexFromPos(d.getCursor("anchor"))), h: rel(d.indexFromPos(d.getCursor("head"))) } };
   }
   function sendPresence() { clearTimeout(presTimer); presTimer = null; if (ready) send(presence()); }
@@ -1012,25 +994,28 @@ async function joinSession(secret) {
   for (const cm of Object.values(editors)) cm.on("cursorActivity", schedulePresence);
 
   let marks = [];
+  const abs = j => { try { return Y.createAbsolutePositionFromRelativePosition(Y.createRelativePositionFromJSON(j), ydoc); } catch { return null; } };
+  // Curseurs de l'autre participant ; dans une seule opération par éditeur, donc une seule mise en page
   function drawCursors() {
-    marks.forEach(m => m.clear()); marks = [];
-    for (const p of peers.values()) {
-      if (p.lang !== lang || !p.sel) continue;
-      const d = docs[p.doc];
-      const abs = j => { try { return Y.createAbsolutePositionFromRelativePosition(Y.createRelativePositionFromJSON(j), ydoc); } catch { return null; } };
-      const a = abs(p.sel.a), h = abs(p.sel.h);
-      if (!h) continue;
-      const hp = d.posFromIndex(h.index);
-      if (a && a.index !== h.index) {
-        const [x, y] = a.index < h.index ? [d.posFromIndex(a.index), hp] : [hp, d.posFromIndex(a.index)];
-        marks.push(d.markText(x, y, { css: `background: ${p.color}33` }));
+    editors.code.operation(() => editors.tests.operation(() => {
+      marks.forEach(m => m.clear()); marks = [];
+      for (const p of peers.values()) {
+        if (p.lang !== lang || !p.sel) continue;
+        const d = docs[p.doc], color = colorOf(p.role);
+        const a = abs(p.sel.a), h = abs(p.sel.h);
+        if (!h) continue;
+        const hp = d.posFromIndex(h.index);
+        if (a && a.index !== h.index) {
+          const [x, y] = a.index < h.index ? [d.posFromIndex(a.index), hp] : [hp, d.posFromIndex(a.index)];
+          marks.push(d.markText(x, y, { css: `background: ${color}33` }));
+        }
+        const el = document.createElement("span"), label = document.createElement("span");
+        el.className = hp.line === 0 ? "rcaret below" : "rcaret"; el.style.borderColor = color;
+        label.textContent = p.name; label.style.background = color;
+        el.appendChild(label);
+        marks.push(d.setBookmark(hp, { widget: el, insertLeft: true }));
       }
-      const el = document.createElement("span"), label = document.createElement("span");
-      el.className = hp.line === 0 ? "rcaret below" : "rcaret"; el.style.borderColor = p.color;
-      label.textContent = p.name; label.style.background = p.color;
-      el.appendChild(label);
-      marks.push(d.setBookmark(hp, { widget: el, insertLeft: true }));
-    }
+    }));
   }
 
   function render() {
@@ -1041,7 +1026,7 @@ async function joinSession(secret) {
     }
     for (const p of [{ ...me, self: true }, ...peers.values()]) {
       const c = document.createElement("span"), dot = document.createElement("i");
-      c.className = "chip"; dot.style.background = p.color;
+      c.className = "chip"; dot.style.background = colorOf(p.role);
       c.append(dot, p.name + (p.self ? " (toi)" : ""));
       box.appendChild(c);
     }
@@ -1050,11 +1035,11 @@ async function joinSession(secret) {
 
   // --- Réception ---
   async function receive(text) {
+    if (seen.has(text.slice(0, 16))) return; // déjà reçu par l'autre broker, ou envoyé par nous
+    seen.add(text.slice(0, 16)); if (seen.size > 5000) seen.clear();
     let m;
     try { m = await unseal(room.key, text); } catch { return; } // pas pour nous, ou altéré
-    if (!m || typeof m !== "object" || typeof m.mid !== "string" || seen.has(m.mid)) return;
-    seen.add(m.mid); if (seen.size > 5000) seen.clear();
-    if (m.from === me.id || refused.has(m.from)) return;
+    if (!m || typeof m !== "object" || m.from === me.id || refused.has(m.from)) return;
     switch (m.t) {
       case "hello":
         if (typeof m.u === "string") applyUpdate(m.u);
@@ -1065,32 +1050,16 @@ async function joinSession(secret) {
         if (typeof m.u === "string") applyUpdate(m.u);
         break;
       case "pres": {
-        const role = m.role === "host" ? "host" : "guest", who = String(m.who || m.from);
-        if (seatTaken(role, who)) { refused.add(m.from); peers.delete(m.from); render(); break; }
-        const start = Date.now() - Math.max(0, Number(m.age) || 0);
-        // Même place qu'un autre navigateur : le plus ancien la garde
-        const rivals = role === me.role && who !== myWho ? [{ who: myWho, start: joinedAt, self: true }]
-          : [...peers].filter(([, p]) => p.role === role && p.who !== who).map(([id, p]) => ({ id, ...p }));
-        const older = r => r.start < start || (r.start === start && r.who < who);
-        if (rivals.some(older)) { refused.add(m.from); peers.delete(m.from); render(); break; }
-        for (const r of rivals) {
-          if (r.self) { full(); return; }
-          refused.add(r.id); peers.delete(r.id);
-        }
-        if (isHost && role === "guest" && !meta.get("guestWho")) ydoc.transact(() => meta.set("guestWho", who), "local");
-        const name = String(m.name || "Invité").slice(0, 30);
-        const prev = peers.get(m.from);
-        peers.set(m.from, { name, role, who, start: prev ? Math.min(prev.start, start) : start,
-          color: colorOf(role, name), lang: LANGS.includes(m.lang) ? m.lang : "py",
-          doc: DOCS.includes(m.doc) ? m.doc : "code", sel: m.sel && m.sel.h ? m.sel : null, seen: Date.now() });
+        const role = m.role === "host" ? "host" : "guest";
+        if (seatTaken(role, String(m.who))) { refused.add(m.from); peers.delete(m.from); render(); break; }
+        peers.set(m.from, { name: String(m.name || "Invité").slice(0, 30), role,
+          lang: LANGS.includes(m.lang) ? m.lang : "py", doc: DOCS.includes(m.doc) ? m.doc : "code",
+          sel: m.sel && m.sel.h ? m.sel : null, seen: Date.now() });
         render();
         break;
       }
       case "bye": peers.delete(m.from); render(); break;
-      case "end":
-        if (typeof m.u === "string") applyUpdate(m.u);
-        finish();
-        break;
+      case "end": close(); break;
       case "run":
         if (LANGS.includes(m.lang) && typeof m.code === "string" && typeof m.tests === "string")
           run({ lang: m.lang, code: m.code, tests: m.tests, by: String(m.by || "l'autre participant").slice(0, 30) });
@@ -1104,7 +1073,7 @@ async function joinSession(secret) {
       c.subscribe(room.topic, { qos: 0 }, err => {
         if (err) return;
         online.add(url); render();
-        send({ t: "hello", u: hasContent() ? fullState() : null });
+        send({ t: "hello", u: hasContent() ? fullState() : null }, c); // par ce broker seulement : l'autre envoie le sien
         sendPresence();
       });
     });
@@ -1125,38 +1094,29 @@ async function joinSession(secret) {
   }, 10000);
   addEventListener("pagehide", () => send({ t: "bye" }));
 
-  function finish() {
+  // Fin de la session pour ce navigateur : terminée par l'hôte, ou place refusée (bye : prévient les autres)
+  async function close(text, bye) {
     if (ended) return;
     ended = true;
     clearInterval(heartbeat);
-    for (const c of clients) c.end(true);
-    showEnded();
-  }
-  // Navigateur en trop : il quitte la session sans rien y changer
-  async function full() {
-    if (ended) return;
-    ended = true;
-    clearInterval(heartbeat);
-    await send({ t: "bye" });
-    for (const c of clients) c.end();
-    showEnded("Session complète");
+    if (bye) await send({ t: "bye" });
+    for (const c of clients) c.end(!bye);
+    showEnded(text);
   }
 
   shared = {
     docs: sdocs,
-    isEnded: () => ended,
     async end() {
-      ydoc.transact(() => meta.set("ended", true), "local");
+      setMeta("ended", true);
       store.set(`room-${room.id}`, fullState());
       await sendRetained({ t: "end" });
     },
     viewChanged() { schedulePresence(); render(); },
-    langChanged(l) { ydoc.transact(() => meta.set("lang", l), "local"); },
+    langChanged(l) { setMeta("lang", l); },
     sendRun(code, tests) { send({ t: "run", lang, code, tests, by: me.name }); },
   };
-  if (isHost && !meta.get("hostWho")) ydoc.transact(() => meta.set("hostWho", myWho), "local");
-  if (seatTaken(me.role, myWho)) { full(); return; }
-  if (ready) { setLang(meta.get("lang"), true); setWaiting(null); cleanOld(); }
+  if (seatTaken(me.role, myWho)) { close("Session complète", true); return; }
+  if (ready) becomeReady();
   else setWaiting("En attente…");
   $("shareLink").value = shareLink();
   if (isHost) {
@@ -1172,7 +1132,7 @@ async function joinSession(secret) {
     let nameTimer = null;
     $("guestName").addEventListener("input", () => {
       clearTimeout(nameTimer);
-      nameTimer = setTimeout(() => ydoc.transact(() => meta.set("guest", $("guestName").value.trim().slice(0, 30)), "local"), 300);
+      nameTimer = setTimeout(() => setMeta("guest", $("guestName").value.trim().slice(0, 30)), 300);
     });
   }
   if (store.get("share-open")) {
@@ -1182,7 +1142,9 @@ async function joinSession(secret) {
   render();
 }
 
+// Session terminée, complète ou ouverte ailleurs : plus rien ne s'exécute ni ne se modifie dans cet onglet
 function showEnded(text = "Session terminée") {
+  locked = true;
   $("peers").textContent = "";
   $("share").hidden = true; $("sharePanel").hidden = true;
   $("run").disabled = true;
@@ -1207,8 +1169,8 @@ function setWaiting(text) {
   });
 }
 
-drawEmpty();
-if (lang === "py") getPyodide().catch(() => {});
+drawSquares();
+preload(lang);
 </script>
 </body>
 </html>
