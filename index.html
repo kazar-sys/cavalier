@@ -240,13 +240,14 @@ MOVES = [(-2, 1), (-1, 2), (1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1)]
 
 # visited[ligne][colonne] : True si la case est déjà visitée.
 
-# Dessin -> grille visited (C = cavalier, x = case visitée, . = case libre)
+# Génère la grille visited à partir d'une liste de lignes (strings).
+# C = cavalier, x = case visitée, . = case libre
 def grid(rows):
     return [[ch != "." for ch in row] for row in rows]
 `, tests: `# check(libellé, lambda: valeur, attendu) vérifie un résultat.
 # show_board(grille, ligne, colonne) · show_path(cases)
 
-SEUL_4_4 = grid([
+CAVALIER_EN_4_4 = grid([
     "........",
     "........",
     "........",
@@ -259,7 +260,7 @@ SEUL_4_4 = grid([
 
 print("Sauts possibles :", MOVES)
 check("8 sauts", lambda: len(MOVES), 8)
-show_board(SEUL_4_4, 4, 4)
+show_board(CAVALIER_EN_4_4, 4, 4)
 show_path([(4, 4), (2, 5), (0, 4)])
 ` },
   ts: { code: `// Le cavalier saute en L : 2 cases, puis 1 sur le côté.
@@ -275,14 +276,15 @@ const MOVES: Square[] = [[-2, 1], [-1, 2], [1, 2], [2, 1], [2, -1], [1, -2], [-1
 
 // visited[ligne][colonne] : true si la case est déjà visitée.
 
-// Dessin -> grille visited (C = cavalier, x = case visitée, . = case libre)
+// Génère la grille visited à partir d'une liste de lignes (strings).
+// C = cavalier, x = case visitée, . = case libre
 function grid(rows: string[]): boolean[][] {
   return rows.map(row => [...row].map(ch => ch !== "."));
 }
 `, tests: `// check(libellé, () => valeur, attendu) vérifie un résultat.
 // showBoard(grille, ligne, colonne) · showPath(cases)
 
-const SEUL_4_4 = grid([
+const CAVALIER_EN_4_4 = grid([
   "........",
   "........",
   "........",
@@ -295,7 +297,7 @@ const SEUL_4_4 = grid([
 
 console.log("Sauts possibles :", MOVES);
 check("8 sauts", () => MOVES.length, 8);
-showBoard(SEUL_4_4, 4, 4);
+showBoard(CAVALIER_EN_4_4, 4, 4);
 showPath([[4, 4], [2, 5], [0, 4]]);
 ` },
 };
