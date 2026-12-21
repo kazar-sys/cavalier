@@ -869,6 +869,12 @@ async function joinSession(secret) {
   setWaiting("Connexion à la session…");
   const [Y] = await Promise.all([import(YJS_URL), loadScript(MQTT_URL)]);
   const room = await deriveRoom(secret);
+  // Un seul onglet par navigateur : le verrou reste pris tant que l'onglet qui l'a obtenu est ouvert
+  if (navigator.locks) {
+    const mine = await new Promise(ok => navigator.locks.request(`cavalier-${room.id}`, { ifAvailable: true },
+      lock => { ok(!!lock); return lock ? new Promise(() => {}) : undefined; }));
+    if (!mine) { showEnded("Session déjà ouverte dans un autre onglet"); return; }
+  }
   const ydoc = new Y.Doc();
   const saved = store.get(`room-${room.id}`);
   if (saved) { try { Y.applyUpdate(ydoc, b64.dec(saved), "storage"); } catch { /* état local illisible : ignoré */ } }
