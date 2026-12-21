@@ -10,68 +10,109 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
 <style>
+  /* Thème sombre inspiré de VS Code (Dark Modern) */
   :root {
-    --bg: #f6f5f2; --panel: #ffffff; --ink: #1f2328; --muted: #6a6f76; --line: #e3e1dc;
-    --accent: #2f5bd3; --ok: #1f8a4c; --ko: #c2372b;
+    color-scheme: dark;
+    --bg: #1f1f1f; --panel: #181818; --ink: #cccccc; --muted: #9d9d9d; --line: #2b2b2b;
+    --field: #313131; --edge: #3c3c3c; --accent: #0078d4; --accent-hi: #026ec1;
+    --ok: #89d185; --ko: #f48771;
     --light: #f0e6d2; --dark: #b9a07e;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --mono: Menlo, Monaco, "SF Mono", Consolas, "Courier New", monospace;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
-    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  header { display: flex; align-items: center; gap: 10px; padding: 10px 16px; height: 53px;
+    font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 44px;
     background: var(--panel); border-bottom: 1px solid var(--line); }
-  header h1 { font-size: 15px; margin: 0 auto 0 0; font-weight: 600; }
-  select, button { font: inherit; border: 1px solid var(--line); border-radius: 6px;
-    background: var(--panel); color: var(--ink); padding: 5px 12px; cursor: pointer; }
+  header h1 { font-size: 13px; margin: 0 auto 0 0; font-weight: 600; color: var(--ink); }
+  select, button { font: inherit; border: 1px solid var(--edge); border-radius: 4px;
+    background: var(--field); color: var(--ink); padding: 4px 11px; cursor: pointer; }
+  button:hover { background: #3a3a3a; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent-hi); }
   button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
   .label { color: var(--muted); font-size: 12px; }
-  main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(380px, 34%); height: calc(100% - 53px); }
+  #langBadge { padding: 3px 10px; border: 1px solid var(--edge); border-radius: 4px; color: var(--ink); }
+
+  main { display: grid; height: calc(100% - 44px);
+    grid-template-columns: minmax(0, 33fr) 4px minmax(0, 33fr) 4px minmax(0, 34fr); }
   section { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-  #left { border-right: 1px solid var(--line); }
-  .tabs { display: flex; background: var(--panel); border-bottom: 1px solid var(--line); }
-  .tabs button { border: 0; border-radius: 0; background: transparent; color: var(--muted); padding: 8px 16px; }
-  .tabs button.on { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent); }
-  .tabs .spacer { flex: 1; }
-  #editorWrap { flex: 1; min-height: 0; position: relative; }
-  #wait { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center;
-    background: rgba(246,245,242,.88); color: var(--muted); font-size: 14px; }
+  .gutter { background: var(--line); cursor: col-resize; position: relative; }
+  .gutter::after { content: ""; position: absolute; inset: 0 -4px; } /* zone de saisie plus large */
+  .gutter:hover, .gutter.drag { background: var(--accent); }
+  body.resizing { cursor: col-resize; user-select: none; }
+  body.resizing iframe, body.resizing .CodeMirror { pointer-events: none; }
+  .ptitle { height: 35px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 14px;
+    background: var(--panel); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+  .pane.on .ptitle { color: var(--ink); box-shadow: inset 0 1px 0 var(--accent); background: var(--bg); }
+  .ptitle i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .edwrap { flex: 1; min-height: 0; position: relative; }
+  .wait { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center;
+    padding: 20px; text-align: center; background: rgba(31,31,31,.9); color: var(--muted); font-size: 13px; }
+
   #peers { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
-  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border: 1px solid var(--line);
+  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 9px; border: 1px solid var(--edge);
     border-radius: 999px; color: var(--ink); white-space: nowrap; }
-  .chip i, .tabs i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-  .tabs i { margin-left: 6px; vertical-align: middle; }
+  .chip i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
   .off { color: var(--ko); }
   .rcaret { position: relative; border-left: 2px solid; margin: 0 -1px; }
   .rcaret span { position: absolute; left: -2px; bottom: 100%; padding: 0 4px; border-radius: 3px 3px 3px 0; color: #fff;
     font: 600 10px/1.5 -apple-system, BlinkMacSystemFont, sans-serif; white-space: nowrap; pointer-events: none; z-index: 5; }
   .rcaret.below span { bottom: auto; top: 100%; border-radius: 0 3px 3px 3px; }
-  #sharePanel { position: fixed; right: 16px; top: 60px; width: 440px; max-width: calc(100% - 32px); background: var(--panel);
-    border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: 6px 16px 14px; z-index: 10; }
-  #sharePanel .row { display: flex; gap: 8px; }
-  #names { margin: 4px 0 14px; }
+
+  .pop { position: fixed; right: 12px; top: 52px; width: 440px; max-width: calc(100% - 24px); background: #202020;
+    border: 1px solid var(--edge); border-radius: 6px; box-shadow: 0 8px 28px rgba(0,0,0,.5); padding: 4px 16px 14px; z-index: 10; }
+  .pop h3 { font-size: 14px; color: #e7e7e7; }
+  .pop code { font-family: var(--mono); font-size: 12px; background: var(--field); padding: 1px 4px; border-radius: 3px; }
+  .pop ul { padding-left: 18px; }
+  .pop .row { display: flex; gap: 8px; }
+  #settings { margin: 4px 0 14px; }
+  .pop .row.end { justify-content: flex-end; margin-top: 14px; }
   .field { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
-  .field input { font: inherit; font-size: 14px; color: var(--ink); padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; }
-  #shareLink { flex: 1; min-width: 0; font: 12.5px var(--mono); padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; }
-  .CodeMirror { height: 100%; font-family: var(--mono); font-size: 13px; }
+  .field input, .field select, #shareLink { font: inherit; font-size: 13px; color: var(--ink); background: var(--field);
+    padding: 5px 8px; border: 1px solid var(--edge); border-radius: 4px; }
+  #shareLink { flex: 1; min-width: 0; font: 12px var(--mono); }
+
   #right { background: var(--panel); }
-  .bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  #boardBox { padding: 10px 12px 6px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-  canvas { width: 100%; max-width: 340px; aspect-ratio: 1; border-radius: 4px; }
-  #boardLabel { font-size: 13px; min-height: 20px; text-align: center; }
-  .head2 { display: flex; align-items: center; padding: 6px 12px; border-top: 1px solid var(--line);
-    border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
-  .head2 button { margin-left: auto; padding: 2px 8px; font-size: 12px; }
-  #console { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 10px 12px;
-    font-family: var(--mono); font-size: 12.5px; white-space: pre-wrap; }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 35px; flex: none; border-bottom: 1px solid var(--line); }
+  .bar button { padding: 2px 9px; font-size: 12px; }
+  input[type=range] { accent-color: var(--accent); }
+  #boardBox { padding: 12px 12px 6px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  canvas { width: 100%; max-width: 340px; aspect-ratio: 1; border-radius: 3px; }
+  #boardLabel { font-size: 12px; min-height: 20px; text-align: center; }
+  .head2 { display: flex; align-items: center; padding: 0 12px; height: 30px; flex: none; border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line); font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .head2 button { margin-left: auto; padding: 1px 8px; font-size: 11px; text-transform: none; letter-spacing: 0; }
+  #console { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 10px 12px; background: var(--bg);
+    font-family: var(--mono); font-size: 12.5px; white-space: pre-wrap; color: var(--ink); }
   #console .err, #console .ko { color: var(--ko); }
   #console .ok { color: var(--ok); }
   #console .sys { color: var(--muted); }
-  #help { position: fixed; right: 16px; top: 60px; width: 420px; background: var(--panel); border: 1px solid var(--line);
-    border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: 6px 16px 12px; z-index: 10; }
-  #help code { font-family: var(--mono); font-size: 12.5px; background: #f1efea; padding: 1px 4px; border-radius: 4px; }
-  #help ul { padding-left: 18px; }
+
+  /* CodeMirror, couleurs Dark+ de VS Code */
+  .CodeMirror { height: 100%; font-family: var(--mono); font-size: 13px; line-height: 1.55; }
+  .cm-s-vsdark.CodeMirror { background: var(--bg); color: #d4d4d4; }
+  .cm-s-vsdark .CodeMirror-gutters { background: var(--bg); border-right: 0; }
+  .cm-s-vsdark .CodeMirror-linenumber { color: #6e7681; padding: 0 12px 0 8px; }
+  .cm-s-vsdark .CodeMirror-cursor { border-left: 2px solid #aeafad; }
+  .cm-s-vsdark div.CodeMirror-selected { background: #3a3d41; }
+  .cm-s-vsdark.CodeMirror-focused div.CodeMirror-selected { background: #264f78; }
+  .cm-s-vsdark .CodeMirror-line::selection, .cm-s-vsdark .CodeMirror-line > span::selection { background: #264f78; }
+  .cm-s-vsdark .cm-keyword { color: #569cd6; }
+  .cm-s-vsdark .cm-atom { color: #569cd6; }
+  .cm-s-vsdark .cm-def { color: #dcdcaa; }
+  .cm-s-vsdark .cm-builtin { color: #dcdcaa; }
+  .cm-s-vsdark .cm-variable, .cm-s-vsdark .cm-variable-2, .cm-s-vsdark .cm-property { color: #9cdcfe; }
+  .cm-s-vsdark .cm-variable-3, .cm-s-vsdark .cm-type { color: #4ec9b0; }
+  .cm-s-vsdark .cm-string, .cm-s-vsdark .cm-string-2 { color: #ce9178; }
+  .cm-s-vsdark .cm-number { color: #b5cea8; }
+  .cm-s-vsdark .cm-comment { color: #6a9955; }
+  .cm-s-vsdark .cm-meta { color: #dcdcaa; }
+  .cm-s-vsdark .cm-operator, .cm-s-vsdark .cm-punctuation, .cm-s-vsdark .cm-bracket { color: #d4d4d4; }
+  .cm-s-vsdark .cm-error { color: #f44747; background: none; }
+  .cm-s-vsdark span.CodeMirror-matchingbracket { color: inherit; outline: 1px solid #888; }
+  .cm-s-vsdark span.CodeMirror-nonmatchingbracket { color: #f44747; }
 </style>
 </head>
 <body>
@@ -80,35 +121,30 @@
   <div id="peers"></div>
   <button id="share">Partager</button>
   <button id="helpBtn">Aide</button>
-  <span class="label">Langage</span>
+  <span id="langBox"><span class="label">Langage</span>
   <select id="lang">
     <option value="py">Python</option>
     <option value="ts">TypeScript</option>
-  </select>
+  </select></span>
+  <span id="langBadge" hidden></span>
   <button id="run" class="primary" title="⌘/Ctrl + Entrée">▶ Exécuter</button>
 </header>
-<div id="help" hidden></div>
-<div id="sharePanel" hidden>
-  <h3>Session partagée</h3>
-  <div id="names" class="row" hidden>
+<div id="help" class="pop" hidden></div>
+<div id="sharePanel" class="pop" hidden>
+  <h3>Session</h3>
+  <div id="settings" class="row">
     <label class="field">Ton prénom<input id="hostName" maxlength="30" autocomplete="off"></label>
     <label class="field">Prénom du candidat<input id="guestName" maxlength="30" autocomplete="off" placeholder="ex. Camille"></label>
+    <label class="field">Langage<select id="sessLang"><option value="py">Python</option><option value="ts">TypeScript</option></select></label>
   </div>
-  <p>Envoie ce lien à l'autre personne : vous écrivez tous les deux dans <b>Code</b> et <b>Tests</b>, et chaque exécution s'affiche chez les deux.</p>
   <div class="row"><input id="shareLink" readonly><button id="copyLink" class="primary">Copier</button></div>
-  <p class="label">Les échanges passent chiffrés par un serveur public ; seuls ceux qui ont le lien peuvent les lire.</p>
-  <button id="leave">Quitter la session</button>
-  <p class="label">Quitter ne coupe rien pour l'autre : le lien reste valable, et tu peux revenir avec.</p>
+  <div class="row end"><button id="leave">Quitter la session</button></div>
 </div>
-<main>
-  <section id="left">
-    <div class="tabs">
-      <button data-doc="code" class="on">Code</button>
-      <button data-doc="tests">Tests</button>
-      <span class="spacer"></span>
-    </div>
-    <div id="editorWrap"></div>
-  </section>
+<main id="main">
+  <section class="pane on" data-doc="code"><div class="ptitle">Code</div><div class="edwrap" id="edCode"></div></section>
+  <div class="gutter" data-i="0"></div>
+  <section class="pane" data-doc="tests"><div class="ptitle">Tests</div><div class="edwrap" id="edTests"></div></section>
+  <div class="gutter" data-i="1"></div>
   <section id="right">
     <div class="bar">
       <button id="replay">↺ Rejouer</button>
@@ -148,15 +184,13 @@ function renderHelp() {
   const h = HELP[lang];
   $("help").innerHTML = `
     <h3>Aide</h3>
-    <p><b>Exécuter</b> lance l'onglet <b>Code</b>, puis l'onglet <b>Tests</b> (raccourci ⌘/Ctrl + Entrée).</p>
     <ul>
       <li><code>${h.print}</code> : affiche dans la console.</li>
       <li><code>${h.check}</code> : vérifie un résultat, affiche ✓ ou ✗.</li>
       <li><code>${h.path}</code> : anime un parcours sur l'échiquier (liste de cases <code>[ligne, colonne]</code>).</li>
       <li><code>${h.board}</code> : affiche une grille 8×8 de booléens (cases visitées) et une pièce.</li>
     </ul>
-    <p><b>Partager</b> crée un lien de session : la personne qui l'ouvre écrit avec toi en direct, et chaque exécution s'affiche chez les deux.</p>
-    <p class="label">La case (0, 0) est en haut à gauche. Le code est sauvegardé dans ce navigateur.</p>`;
+    <p class="label">La case (0, 0) est en haut à gauche.</p>`;
 }
 $("helpBtn").addEventListener("click", () => { $("help").hidden = !$("help").hidden; });
 
@@ -168,8 +202,9 @@ const DEFAULTS = {
   ts: { code: "// Ton code ici\n", tests: "// Les tests seront collés ici\n" },
 };
 let lang = store.get("ed-lang") === "ts" ? "ts" : "py";
-let current = "code";
+let focused = "code"; // panneau où se trouve le curseur
 $("lang").value = lang;
+const LANG_NAMES = { py: "Python", ts: "TypeScript" };
 
 let docs = {};
 function makeDocs() {
@@ -182,33 +217,69 @@ function makeDocs() {
 }
 if (secretFromHash()) docs = { code: CodeMirror.Doc(""), tests: CodeMirror.Doc("") };
 else makeDocs();
-const editor = CodeMirror($("editorWrap"), {
-  value: docs.code, lineNumbers: true, indentUnit: lang === "py" ? 4 : 2, tabSize: 4, matchBrackets: true,
-  extraKeys: {
-    Tab: cm => cm.execCommand(cm.somethingSelected() ? "indentMore" : "insertSoftTab"),
-    "Cmd-Enter": () => run(), "Ctrl-Enter": () => run(),
-  },
-});
-editor.swapDoc(docs.code);
 
-function showDoc(k) {
-  current = k;
-  editor.swapDoc(docs[k]);
-  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.doc === k));
-  editor.focus();
-  if (shared) shared.viewChanged();
+// Deux éditeurs côte à côte : Code et Tests
+const editors = {};
+for (const [k, id] of [["code", "edCode"], ["tests", "edTests"]]) {
+  const cm = CodeMirror($(id), {
+    lineNumbers: true, indentUnit: lang === "py" ? 4 : 2, tabSize: 4, matchBrackets: true, theme: "vsdark",
+    extraKeys: {
+      Tab: cm => cm.execCommand(cm.somethingSelected() ? "indentMore" : "insertSoftTab"),
+      "Cmd-Enter": () => run(), "Ctrl-Enter": () => run(),
+    },
+  });
+  cm.swapDoc(docs[k]);
+  cm.on("focus", () => {
+    focused = k;
+    document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.dataset.doc === k));
+    if (shared) shared.viewChanged();
+  });
+  editors[k] = cm;
 }
-document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => showDoc(b.dataset.doc)));
+
+// Colonnes redimensionnables : Code | Tests | échiquier et console
+const COLS_DEFAULT = [33, 33, 34], COL_MIN = 12;
+let cols = (() => {
+  try { const c = JSON.parse(store.get("ed-cols")); if (Array.isArray(c) && c.length === 3 && c.every(x => x >= COL_MIN)) return c; } catch { /* réglage illisible */ }
+  return COLS_DEFAULT.slice();
+})();
+function applyCols() {
+  $("main").style.gridTemplateColumns = `minmax(0, ${cols[0]}fr) 4px minmax(0, ${cols[1]}fr) 4px minmax(0, ${cols[2]}fr)`;
+  editors.code.refresh(); editors.tests.refresh();
+}
+document.querySelectorAll(".gutter").forEach(g => {
+  const i = +g.dataset.i;
+  g.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    g.setPointerCapture(e.pointerId);
+    g.classList.add("drag"); document.body.classList.add("resizing");
+    const total = $("main").clientWidth - 8, startX = e.clientX, start = cols.slice();
+    const sum = start[i] + start[i + 1];
+    const move = ev => {
+      const d = (ev.clientX - startX) / total * 100;
+      const left = Math.min(sum - COL_MIN, Math.max(COL_MIN, start[i] + d));
+      cols[i] = left; cols[i + 1] = sum - left;
+      applyCols();
+    };
+    const up = () => {
+      g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up);
+      g.classList.remove("drag"); document.body.classList.remove("resizing");
+      store.set("ed-cols", JSON.stringify(cols));
+    };
+    g.addEventListener("pointermove", move); g.addEventListener("pointerup", up);
+  });
+  g.addEventListener("dblclick", () => { cols = COLS_DEFAULT.slice(); store.set("ed-cols", JSON.stringify(cols)); applyCols(); });
+});
+applyCols();
 
 function setLang(l, fromRemote) {
   lang = l;
-  $("lang").value = l;
+  $("lang").value = l; $("sessLang").value = l; $("langBadge").textContent = LANG_NAMES[l];
   if (shared) docs = shared.docs[l];
   else { store.set("ed-lang", l); makeDocs(); }
-  editor.setOption("indentUnit", l === "py" ? 4 : 2);
-  showDoc(current);
+  for (const k of ["code", "tests"]) { editors[k].swapDoc(docs[k]); editors[k].setOption("indentUnit", l === "py" ? 4 : 2); }
   renderHelp();
-  if (shared && !fromRemote) shared.langChanged(l);
+  if (shared) { if (!fromRemote) shared.langChanged(l); shared.viewChanged(); }
   if (l === "py") getPyodide().catch(() => {});
 }
 $("lang").addEventListener("change", () => setLang($("lang").value, false));
@@ -548,7 +619,9 @@ $("leave").addEventListener("click", () => {
 });
 
 async function joinSession(secret) {
-  $("share").textContent = "Lien de session";
+  // En session, le langage n'est réglable que par l'hôte (dans l'encadré de session), le candidat le voit seulement
+  $("share").hidden = true; $("share").textContent = "Lien de session";
+  $("langBox").hidden = true; $("langBadge").hidden = false; $("langBadge").textContent = LANG_NAMES[lang];
   setWaiting("Connexion à la session…");
   const [Y] = await Promise.all([import(YJS_URL), loadScript(MQTT_URL)]);
   const room = await deriveRoom(secret);
@@ -609,7 +682,7 @@ async function joinSession(secret) {
           }
           d.setSelection(d.posFromIndex(anchor), d.posFromIndex(head), { scroll: false, origin: "remote" });
         } finally { applyingRemote = false; }
-        if (l === lang && k === current) drawCursors();
+        if (l === lang) drawCursors();
       });
     }
   }
@@ -651,21 +724,21 @@ async function joinSession(secret) {
   // --- Présence : qui est là, sur quel onglet, où est son curseur ---
   let presTimer = null;
   function presence() {
-    const d = docs[current], yt = ytexts[lang][current];
+    const d = docs[focused], yt = ytexts[lang][focused];
     const rel = i => Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(yt, i));
-    return { t: "pres", name: me.name, role: me.role, lang, doc: current,
+    return { t: "pres", name: me.name, role: me.role, lang, doc: focused,
       sel: { a: rel(d.indexFromPos(d.getCursor("anchor"))), h: rel(d.indexFromPos(d.getCursor("head"))) } };
   }
   function sendPresence() { clearTimeout(presTimer); presTimer = null; if (ready) send(presence()); }
   function schedulePresence() { if (!presTimer) presTimer = setTimeout(sendPresence, 60); }
-  editor.on("cursorActivity", schedulePresence);
+  for (const cm of Object.values(editors)) cm.on("cursorActivity", schedulePresence);
 
   let marks = [];
   function drawCursors() {
     marks.forEach(m => m.clear()); marks = [];
-    const d = editor.getDoc();
     for (const p of peers.values()) {
-      if (p.lang !== lang || p.doc !== current || !p.sel) continue;
+      if (p.lang !== lang || !p.sel) continue;
+      const d = docs[p.doc];
       const abs = j => { try { return Y.createAbsolutePositionFromRelativePosition(Y.createRelativePositionFromJSON(j), ydoc); } catch { return null; } };
       const a = abs(p.sel.a), h = abs(p.sel.h);
       if (!h) continue;
@@ -685,7 +758,7 @@ async function joinSession(secret) {
   function render() {
     const box = $("peers"); box.textContent = "";
     if (!online.size) {
-      const s = document.createElement("span"); s.className = "off"; s.textContent = "● Hors ligne, reconnexion…"; box.appendChild(s);
+      const s = document.createElement("span"); s.className = "off"; s.textContent = "● Hors ligne"; box.appendChild(s);
     }
     for (const p of [{ ...me, self: true }, ...peers.values()]) {
       const c = document.createElement("span"), dot = document.createElement("i");
@@ -693,11 +766,12 @@ async function joinSession(secret) {
       c.append(dot, p.name + (p.self ? " (toi)" : ""));
       box.appendChild(c);
     }
-    if (online.size && !peers.size) { const s = document.createElement("span"); s.textContent = "en attente de l'autre participant…"; box.appendChild(s); }
-    document.querySelectorAll(".tabs button").forEach(b => {
-      b.querySelectorAll("i").forEach(i => i.remove());
-      for (const p of peers.values()) if (p.lang === lang && p.doc === b.dataset.doc) {
-        const i = document.createElement("i"); i.style.background = p.color; i.title = p.name + " est ici"; b.appendChild(i);
+    if (online.size && !peers.size) { const s = document.createElement("span"); s.textContent = "en attente…"; box.appendChild(s); }
+    document.querySelectorAll(".pane").forEach(pane => {
+      const t = pane.querySelector(".ptitle");
+      t.querySelectorAll("i").forEach(i => i.remove());
+      for (const p of peers.values()) if (p.lang === lang && p.doc === pane.dataset.doc) {
+        const i = document.createElement("i"); i.style.background = p.color; i.title = p.name + " est ici"; t.appendChild(i);
       }
     });
     drawCursors();
@@ -768,10 +842,12 @@ async function joinSession(secret) {
     sendRun(code, tests) { send({ t: "run", lang, code, tests, by: me.name }); },
   };
   if (ready) { setLang(meta.get("lang"), true); setWaiting(null); }
-  else setWaiting("En attente de l'autre participant… (il doit avoir la page ouverte)");
+  else setWaiting("En attente…");
   $("shareLink").value = shareLink();
   if (isHost) {
-    $("names").hidden = false;
+    $("share").hidden = false;
+    $("sessLang").value = lang;
+    $("sessLang").addEventListener("change", () => setLang($("sessLang").value, false));
     $("hostName").value = hostName();
     $("guestName").value = meta.get("guest") || "";
     $("hostName").addEventListener("input", () => {
@@ -792,11 +868,14 @@ async function joinSession(secret) {
 }
 
 function setWaiting(text) {
-  let el = $("wait");
-  if (!text) { if (el) el.remove(); editor.setOption("readOnly", false); return; }
-  if (!el) { el = document.createElement("div"); el.id = "wait"; $("editorWrap").appendChild(el); }
-  el.textContent = text;
-  editor.setOption("readOnly", true);
+  for (const [k, cm] of Object.entries(editors)) {
+    const wrap = cm.getWrapperElement().parentNode;
+    let el = wrap.querySelector(".wait");
+    if (!text) { if (el) el.remove(); cm.setOption("readOnly", false); continue; }
+    if (!el) { el = document.createElement("div"); el.className = "wait"; wrap.appendChild(el); }
+    el.textContent = k === "code" ? text : "";
+    cm.setOption("readOnly", true);
+  }
 }
 
 {
