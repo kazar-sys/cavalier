@@ -210,6 +210,7 @@ const $ = id => document.getElementById(id);
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* stockage indisponible */ } },
+  remove(k) { try { localStorage.removeItem(k); } catch { /* stockage indisponible */ } },
 };
 // Session partagée : la clé secrète est dans le hash de l'URL (#…), voir plus bas
 let shared = null;
@@ -376,7 +377,11 @@ function makeDocs() {
   }
 }
 if (secretFromHash()) docs = { code: CodeMirror.Doc(""), tests: CodeMirror.Doc("") };
-else makeDocs();
+else {
+  // Hors session, chaque ouverture de la page repart de l'étape 0 à jour (le texte tapé ne sert qu'au changement de langage)
+  for (const l of ["py", "ts"]) for (const k of ["code", "tests"]) store.remove(`ed-${l}-${k}`);
+  makeDocs();
+}
 
 // Retour arrière dans l'indentation : recule jusqu'au cran précédent, comme VS Code
 function backspaceIndent(cm) {
