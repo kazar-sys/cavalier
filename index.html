@@ -197,10 +197,9 @@ $("helpBtn").addEventListener("click", () => { $("help").hidden = !$("help").hid
 // ---------------------------------------------------------------------------
 // Éditeur : deux documents (Code, Tests) par langage
 // ---------------------------------------------------------------------------
-const DEFAULTS = {
-  py: { code: "# Ton code ici\n", tests: "# Les tests seront collés ici\n" },
-  ts: { code: "// Ton code ici\n", tests: "// Les tests seront collés ici\n" },
-};
+// Anciens textes par défaut : s'ils sont encore enregistrés tels quels, on repart d'un éditeur vide
+const OLD_DEFAULTS = ["# Ton code ici\n", "# Les tests seront collés ici\n", "// Ton code ici\n", "// Les tests seront collés ici\n"];
+function savedText(l, k) { const v = store.get(`ed-${l}-${k}`); return v === null || OLD_DEFAULTS.includes(v) ? "" : v; }
 let lang = store.get("ed-lang") === "ts" ? "ts" : "py";
 let focused = "code"; // panneau où se trouve le curseur
 $("lang").value = lang;
@@ -210,7 +209,7 @@ let docs = {};
 function makeDocs() {
   const mode = lang === "py" ? "python" : "text/typescript";
   for (const k of ["code", "tests"]) {
-    docs[k] = CodeMirror.Doc(store.get(`ed-${lang}-${k}`) ?? DEFAULTS[lang][k], mode);
+    docs[k] = CodeMirror.Doc(savedText(lang, k), mode);
     const key = `ed-${lang}-${k}`;
     docs[k].on("change", d => store.set(key, d.getValue()));
   }
@@ -584,7 +583,7 @@ async function createSession() {
     const secret = randId(18), room = await deriveRoom(secret), ydoc = new Y.Doc();
     ydoc.transact(() => {
       for (const l of LANGS) for (const k of DOCS)
-        ydoc.getText(`${l}-${k}`).insert(0, store.get(`ed-${l}-${k}`) ?? DEFAULTS[l][k]);
+        ydoc.getText(`${l}-${k}`).insert(0, savedText(l, k));
       ydoc.getMap("meta").set("lang", lang);
     });
     store.set(`room-${room.id}`, b64.enc(Y.encodeStateAsUpdate(ydoc)));
