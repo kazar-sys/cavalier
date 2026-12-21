@@ -107,7 +107,6 @@
   input[type=range]:focus-visible { outline: none; }
   #boardBox { padding: 12px 12px 6px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
   canvas { width: 100%; max-width: 340px; aspect-ratio: 1; border-radius: 3px; }
-  #boardLabel { font-size: 12px; min-height: 20px; text-align: center; }
   .head2 { display: flex; align-items: center; padding: 0 12px; height: 30px; flex: none; border-top: 1px solid var(--line);
     border-bottom: 1px solid var(--line); font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
   .head2 button { margin-left: auto; padding: 1px 8px; font-size: 11px; text-transform: none; letter-spacing: 0; }
@@ -195,7 +194,6 @@
     </div>
     <div id="boardBox">
       <canvas id="board" width="680" height="680"></canvas>
-      <div id="boardLabel" class="label"></div>
     </div>
     <div class="head2">Console <button id="clear">Effacer</button></div>
     <pre id="console"></pre>
@@ -550,25 +548,17 @@ function drawGrid(item) {
 function delay() { const v = +$("speed").value; return Math.round(700 * Math.pow(1 - v / 100, 2)) + 12; }
 function stop() { if (timer) { clearTimeout(timer); timer = null; } }
 
-function labelFor(item) {
-  const tag = queue.length > 1 ? `${qi + 1}/${queue.length} · ` : "";
-  if (item.type === "grid") return tag + (inside([item.r, item.c]) ? `grille, pièce en (${item.r}, ${item.c})` : "grille");
-  const p = item.path, start = p[0] ? `depuis (${p[0][0]}, ${p[0][1]})` : "vide";
-  return `${tag}parcours ${start} · ${Math.min(step, p.length)}/${p.length} cases`;
-}
-
 function play() {
   stop();
   if (qi >= queue.length) return;
   const item = queue[qi];
   if (item.type === "grid") {
-    drawGrid(item); $("boardLabel").textContent = labelFor(item);
+    drawGrid(item);
     if (qi + 1 < queue.length) timer = setTimeout(() => { qi++; step = 0; play(); }, 1200);
     return;
   }
   step = Math.min(step + 1, item.path.length);
   drawPath(item.path, step);
-  $("boardLabel").textContent = labelFor(item);
   if (step < item.path.length) timer = setTimeout(play, delay());
   else if (qi + 1 < queue.length) timer = setTimeout(() => { qi++; step = 0; play(); }, 900);
 }
@@ -579,7 +569,6 @@ function skip() {
   qi = queue.length - 1;
   const item = queue[qi];
   if (item.type === "grid") drawGrid(item); else { step = item.path.length; drawPath(item.path, step); }
-  $("boardLabel").textContent = labelFor(item);
 }
 $("replay").addEventListener("click", replay);
 function paintSpeed() { $("speed").style.setProperty("--p", $("speed").value + "%"); }
@@ -731,7 +720,7 @@ async function run(remote) {
     } else await runTs(code, tests);
   } catch (e) { log(String(e && e.message || e), "err"); }
   if (stats.total) log(`\nTests réussis : ${stats.ok}/${stats.total}`, stats.ok === stats.total ? "ok" : "ko");
-  if (queue.length) replay(); else { drawEmpty(); $("boardLabel").textContent = ""; }
+  if (queue.length) replay(); else { drawEmpty(); }
   running = false; $("run").disabled = false;
   if (pendingRun) { const r = pendingRun; pendingRun = null; run(r); }
 }
