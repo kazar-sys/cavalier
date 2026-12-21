@@ -277,7 +277,7 @@ const N = 8;
 const MOVES: Square[] = [[-2, 1], [-1, 2], [1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1]];
 
 function grid(rows: string[]): boolean[][] {
-  return rows.map(row => [...row].map(ch => ch !== "."));
+  return rows.map(row => row.split("").map(ch => ch !== "."));
 }
 `, tests: `const CAVALIER_EN_4_4 = grid([
   "........",
