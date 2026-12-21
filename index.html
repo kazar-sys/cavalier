@@ -209,7 +209,84 @@ document.addEventListener("pointerdown", e => {
 // Anciens commentaires par défaut : retirés s'ils sont encore en tête d'un texte enregistré
 const OLD_DEFAULTS = ["# Ton code ici\n", "# Les tests seront collés ici\n", "// Ton code ici\n", "// Les tests seront collés ici\n"];
 const oldPrefix = v => OLD_DEFAULTS.find(o => v.startsWith(o));
-function savedText(l, k) { const v = store.get(`ed-${l}-${k}`) ?? "", o = oldPrefix(v); return o ? v.slice(o.length) : v; }
+// Étape 0 de l'exercice : contenu de départ des panneaux (nouvelle session, ou page jamais utilisée)
+const STEP0 = {
+  py: { code: `# Le cavalier saute en L : 2 cases, puis 1 sur le côté.
+# But : passer une seule fois sur chacune des 64 cases.
+# Case = (ligne, colonne), de 0 à 7, (0, 0) en haut à gauche.
+
+N = 8  # taille de l'échiquier
+
+# Les 8 sauts du cavalier, à parcourir dans cet ordre.
+MOVES = [(-2, 1), (-1, 2), (1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1)]
+
+# visited[ligne][colonne] : True si la case est déjà visitée.
+`, tests: `# check(libellé, lambda: valeur, attendu) vérifie un résultat.
+# show_board(grille, ligne, colonne) · show_path(cases)
+
+# C = cavalier, x = case visitée, . = case libre
+def grid(rows):
+    return [[ch != "." for ch in row] for row in rows]
+
+SEUL_4_4 = grid([
+    "........",
+    "........",
+    "........",
+    "........",
+    "....C...",
+    "........",
+    "........",
+    "........",
+])
+
+print("Sauts possibles :", MOVES)
+check("8 sauts", lambda: len(MOVES), 8)
+show_board(SEUL_4_4, 4, 4)
+show_path([(4, 4), (2, 5), (0, 4)])
+` },
+  ts: { code: `// Le cavalier saute en L : 2 cases, puis 1 sur le côté.
+// But : passer une seule fois sur chacune des 64 cases.
+// Case = [ligne, colonne], de 0 à 7, [0, 0] en haut à gauche.
+
+type Square = [number, number]; // [ligne, colonne]
+
+const N = 8; // taille de l'échiquier
+
+// Les 8 sauts du cavalier, à parcourir dans cet ordre.
+const MOVES: Square[] = [[-2, 1], [-1, 2], [1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1]];
+
+// visited[ligne][colonne] : true si la case est déjà visitée.
+`, tests: `// check(libellé, () => valeur, attendu) vérifie un résultat.
+// showBoard(grille, ligne, colonne) · showPath(cases)
+
+// C = cavalier, x = case visitée, . = case libre
+function grid(rows: string[]): boolean[][] {
+  return rows.map(row => [...row].map(ch => ch !== "."));
+}
+
+const SEUL_4_4 = grid([
+  "........",
+  "........",
+  "........",
+  "........",
+  "....C...",
+  "........",
+  "........",
+  "........",
+]);
+
+console.log("Sauts possibles :", MOVES);
+check("8 sauts", () => MOVES.length, 8);
+showBoard(SEUL_4_4, 4, 4);
+showPath([[4, 4], [2, 5], [0, 4]]);
+` },
+};
+function savedText(l, k) {
+  const v = store.get(`ed-${l}-${k}`);
+  if (v === null) return STEP0[l][k];
+  const o = oldPrefix(v);
+  return o ? v.slice(o.length) : v;
+}
 let lang = store.get("ed-lang") === "ts" ? "ts" : "py";
 let focused = "code"; // panneau où se trouve le curseur
 
@@ -663,7 +740,7 @@ async function createSession() {
     const secret = randId(18), room = await deriveRoom(secret), ydoc = new Y.Doc();
     ydoc.transact(() => {
       for (const l of LANGS) for (const k of DOCS)
-        ydoc.getText(`${l}-${k}`).insert(0, savedText(l, k));
+        ydoc.getText(`${l}-${k}`).insert(0, STEP0[l][k]);
       ydoc.getMap("meta").set("lang", lang);
     });
     store.set(`room-${room.id}`, b64.enc(Y.encodeStateAsUpdate(ydoc)));
