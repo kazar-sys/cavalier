@@ -72,6 +72,14 @@
   .rcaret { position: relative; border-left: 2px solid; margin: 0 -1px; }
   .rcaret span { position: absolute; left: -2px; bottom: 100%; padding: 0 4px; border-radius: 3px 3px 3px 0; color: #fff;
     font: 600 10px/1.5 -apple-system, BlinkMacSystemFont, sans-serif; white-space: nowrap; pointer-events: none; z-index: 5; }
+  /* Erreurs et avertissements soulignés dans les éditeurs, comme VS Code */
+  .sq-err, .sq-warn { text-decoration: underline wavy; text-decoration-skip-ink: none; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  .sq-err { text-decoration-color: #f14c4c; }
+  .sq-warn { text-decoration-color: #cca700; }
+  #diagTip { position: fixed; z-index: 60; max-width: 520px; padding: 4px 8px; background: #252526; border: 1px solid #454545;
+    border-radius: 3px; color: #cccccc; font: 12px/1.45 var(--mono); white-space: pre-wrap; pointer-events: none;
+    box-shadow: 0 2px 8px rgba(0,0,0,.36); }
+  #diagTip .src { color: #8b8b8b; }
   .rcaret.below span { bottom: auto; top: 100%; border-radius: 0 3px 3px 3px; }
 
   .pop { position: fixed; right: 12px; top: 52px; width: 440px; max-width: calc(100% - 24px); background: #202020;
@@ -441,6 +449,7 @@ function setLang(l, fromRemote) {
   for (const k of DOCS) { editors[k].swapDoc(docs[k]); editors[k].setOption("indentUnit", indentOf(l)); }
   if (shared) { if (!fromRemote) shared.langChanged(l); shared.viewChanged(); }
   preload(l);
+  scheduleDiagnostics(0);
 }
 // Exécuter : ⌘S / Ctrl S (et ⌘/Ctrl + Entrée), partout dans la page, éditeurs compris
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -746,6 +755,177 @@ async function runTs(code, tests) {
   try { new Function("console", "check", "showPath", "showBoard", out.outputText)(cons, check, showPath, showBoard); }
   catch (e) { log(`Erreur : ${e && e.message || e}`, "err"); }
 }
+
+// ---------------------------------------------------------------------------
+// Erreurs dans les éditeurs, comme VS Code : rouge pour une erreur (nom inconnu, syntaxe, type),
+// jaune pour un avertissement (variable jamais utilisée…). Code et Tests sont analysés ensemble,
+// comme à l'exécution : un nom défini dans Code est connu dans Tests.
+// ---------------------------------------------------------------------------
+const TS_LIB = "https://cdn.jsdelivr.net/npm/typescript@5.6.3/lib/";
+// Ce que la page fournit aux tests TypeScript
+const TS_GLOBALS = `declare const console: { log(...a: any[]): void; info(...a: any[]): void; warn(...a: any[]): void; error(...a: any[]): void };
+declare function check(label: string, value: unknown, expected: unknown): boolean;
+declare function showPath(path: [number, number][]): void;
+declare function showBoard(grid: boolean[][], row?: number, col?: number): void;
+`;
+let tsService = null;
+const tsFiles = { "/globals.d.ts": { text: TS_GLOBALS, v: 1 }, "/code.ts": { text: "", v: 0 }, "/tests.ts": { text: "", v: 0 } };
+function getTsService() {
+  if (!tsService) tsService = (async () => {
+    await loadScript(TS_URL);
+    // Bibliothèque standard (es2020) : le fichier principal et tous ceux qu'il référence
+    const libs = {}, want = ["lib.es2020.d.ts"];
+    while (want.length) {
+      const batch = want.splice(0).filter(n => !(n in libs));
+      batch.forEach(n => { libs[n] = null; });
+      await Promise.all(batch.map(async n => {
+        const r = await fetch(TS_LIB + n);
+        if (!r.ok) throw new Error("Impossible de charger " + n);
+        libs[n] = await r.text();
+        for (const m of libs[n].matchAll(/\/\/\/\s*<reference lib="([^"]+)"/g)) want.push(`lib.${m[1].toLowerCase()}.d.ts`);
+      }));
+    }
+    try { ts.setLocalizedDiagnosticMessages(await (await fetch(TS_LIB + "fr/diagnosticMessages.generated.json")).json()); }
+    catch { /* messages en anglais */ }
+    for (const [n, text] of Object.entries(libs)) tsFiles["/" + n] = { text, v: 1 };
+    const options = { target: ts.ScriptTarget.ES2020, strict: true, noEmit: true, types: [] };
+    return ts.createLanguageService({
+      getScriptFileNames: () => ["/globals.d.ts", "/code.ts", "/tests.ts"],
+      getScriptVersion: f => String(tsFiles[f] ? tsFiles[f].v : 0),
+      getScriptSnapshot: f => tsFiles[f] && ts.ScriptSnapshot.fromString(tsFiles[f].text),
+      getCurrentDirectory: () => "/",
+      getCompilationSettings: () => options,
+      getDefaultLibFileName: () => "/lib.es2020.d.ts",
+      fileExists: f => f in tsFiles,
+      readFile: f => tsFiles[f] && tsFiles[f].text,
+    });
+  })();
+  tsService.catch(() => { tsService = null; });
+  return tsService;
+}
+async function diagnoseTs(code, tests) {
+  const svc = await getTsService();
+  const out = [];
+  for (const [k, text] of [["code", code], ["tests", tests]]) {
+    const f = tsFiles[`/${k}.ts`];
+    if (f.text !== text) { f.text = text; f.v++; }
+    for (const d of [...svc.getSyntacticDiagnostics(`/${k}.ts`), ...svc.getSemanticDiagnostics(`/${k}.ts`)]) {
+      if (d.category !== ts.DiagnosticCategory.Error && d.category !== ts.DiagnosticCategory.Warning) continue;
+      out.push({ k, from: d.start, len: d.length || 0, warn: d.category === ts.DiagnosticCategory.Warning,
+        msg: ts.flattenDiagnosticMessageText(d.messageText, "\n"), src: `ts(${d.code})` });
+    }
+  }
+  return out;
+}
+
+const PY_DIAG = `
+import ast as _ast, json as _json
+import pyflakes.checker as _pf, pyflakes.messages as _pm
+
+_ERRORS = (_pm.UndefinedName, _pm.UndefinedLocal, _pm.UndefinedExport)
+_FR = {
+    "UndefinedName": "« {0} » n'est pas défini",
+    "UndefinedLocal": "« {0} » est utilisée avant d'être affectée",
+    "UnusedVariable": "« {0} » est affectée mais jamais utilisée",
+    "UnusedImport": "« {0} » est importé mais jamais utilisé",
+    "RedefinedWhileUnused": "« {0} » est redéfini sans avoir été utilisé",
+    "ImportShadowedByLoopVar": "« {0} » est masqué par la variable de boucle",
+    "FStringMissingPlaceholders": "f-string sans aucune valeur entre accolades",
+    "IsLiteral": "utiliser == plutôt que « is » pour comparer à une valeur",
+}
+
+def _syntax(panel, e):
+    return {"k": panel, "line": (e.lineno or 1) - 1, "col": max((e.offset or 1) - 1, 0), "len": 0,
+            "msg": f"Erreur de syntaxe : {e.msg}", "src": "Python", "warn": False}
+
+def _diagnose(code, tests):
+    out = []
+    n = len(code.split("\\n"))
+    try:
+        _ast.parse(code)
+    except SyntaxError as e:
+        return _json.dumps([_syntax("code", e)])
+    try:
+        _ast.parse(tests)
+    except SyntaxError as e:
+        out.append(_syntax("tests", e))
+        tests = ""
+    w = _pf.Checker(_ast.parse(code + "\\n" + tests), "<page>", builtins={"check", "show_board", "show_path"})
+    for m in w.messages:
+        line = m.lineno - 1
+        k = "code" if line < n else "tests"
+        name = m.message_args[0] if m.message_args and isinstance(m.message_args[0], str) else ""
+        fr = _FR.get(type(m).__name__)
+        out.append({"k": k, "line": line if k == "code" else line - n, "col": m.col, "len": len(name),
+                    "msg": fr.format(name) if fr else m.message % m.message_args,
+                    "src": "pyflakes", "warn": not isinstance(m, _ERRORS)})
+    return _json.dumps(out)
+`;
+let pyDiag = null;
+function getPyDiag() {
+  if (!pyDiag) pyDiag = (async () => {
+    const py = await getPyodide();
+    await py.loadPackage("micropip");
+    await py.runPythonAsync("import micropip\nawait micropip.install('pyflakes')");
+    const ns = py.globals.get("dict")();
+    py.runPython(PY_DIAG, { globals: ns });
+    return ns.get("_diagnose");
+  })();
+  pyDiag.catch(() => { pyDiag = null; });
+  return pyDiag;
+}
+async function diagnosePy(code, tests) {
+  return JSON.parse((await getPyDiag())(code, tests));
+}
+
+let diagMarks = [], diagSeq = 0, diagTimer = null;
+function scheduleDiagnostics(ms = 400) { clearTimeout(diagTimer); diagTimer = setTimeout(diagnose, ms); }
+async function diagnose() {
+  const seq = ++diagSeq, l = lang, code = docs.code.getValue(), tests = docs.tests.getValue();
+  let list;
+  try { list = await (l === "py" ? diagnosePy : diagnoseTs)(code, tests); } catch { return; } // analyseur indisponible : rien à souligner
+  if (seq !== diagSeq || l !== lang) return; // le texte a changé entre-temps
+  for (const m of diagMarks) m.clear();
+  diagMarks = [];
+  for (const d of list) {
+    const doc = docs[d.k];
+    let from = d.from != null ? doc.posFromIndex(d.from) : doc.clipPos({ line: d.line, ch: d.col });
+    let to = d.from != null ? doc.posFromIndex(d.from + d.len) : doc.clipPos({ line: d.line, ch: d.col + d.len });
+    if (CodeMirror.cmpPos(from, to) === 0) {
+      // Erreur sans longueur : on souligne le mot qui commence là, ou le caractère d'avant en fin de ligne
+      const text = doc.getLine(from.line), word = /^\w+/.exec(text.slice(from.ch));
+      if (word) to = { line: from.line, ch: from.ch + word[0].length };
+      else if (from.ch < text.length) to = { line: from.line, ch: from.ch + 1 };
+      else {
+        let line = from.line;
+        while (line > 0 && !doc.getLine(line).length) line--;
+        const len = doc.getLine(line).length;
+        if (!len) continue;
+        from = { line, ch: len - 1 }; to = { line, ch: len };
+      }
+    }
+    diagMarks.push(doc.markText(from, to, { className: d.warn ? "sq-warn" : "sq-err",
+      attributes: { "data-diag": d.msg, "data-src": d.src } }));
+  }
+}
+// Survol d'un soulignement : le message, comme l'infobulle de VS Code
+{
+  const tip = document.createElement("div");
+  tip.id = "diagTip"; tip.hidden = true;
+  document.body.appendChild(tip);
+  document.addEventListener("mousemove", e => {
+    const el = e.target.closest && e.target.closest("[data-diag]");
+    if (!el) { tip.hidden = true; return; }
+    tip.textContent = el.dataset.diag + " ";
+    const src = document.createElement("span"); src.className = "src"; src.textContent = el.dataset.src;
+    tip.appendChild(src);
+    tip.hidden = false;
+    const r = el.getBoundingClientRect();
+    tip.style.left = Math.min(r.left, innerWidth - tip.offsetWidth - 8) + "px";
+    tip.style.top = (r.top - tip.offsetHeight - 4 < 0 ? r.bottom + 4 : r.top - tip.offsetHeight - 4) + "px";
+  });
+}
+for (const cm of Object.values(editors)) cm.on("changes", () => scheduleDiagnostics());
 
 // remote : exécution demandée par l'autre participant d'une session partagée ({ lang, code, tests, by })
 async function run(remote) {
@@ -1197,6 +1377,7 @@ function setWaiting(text) {
 
 drawSquares();
 preload(lang);
+scheduleDiagnostics(0);
 </script>
 </body>
 </html>
