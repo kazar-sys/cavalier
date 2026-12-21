@@ -193,9 +193,10 @@ document.addEventListener("pointerdown", e => {
 // ---------------------------------------------------------------------------
 // Éditeur : deux documents (Code, Tests) par langage
 // ---------------------------------------------------------------------------
-// Anciens textes par défaut : s'ils sont encore enregistrés tels quels, on repart d'un éditeur vide
+// Anciens commentaires par défaut : retirés s'ils sont encore en tête d'un texte enregistré
 const OLD_DEFAULTS = ["# Ton code ici\n", "# Les tests seront collés ici\n", "// Ton code ici\n", "// Les tests seront collés ici\n"];
-function savedText(l, k) { const v = store.get(`ed-${l}-${k}`); return v === null || OLD_DEFAULTS.includes(v) ? "" : v; }
+const oldPrefix = v => OLD_DEFAULTS.find(o => v.startsWith(o));
+function savedText(l, k) { const v = store.get(`ed-${l}-${k}`) ?? "", o = oldPrefix(v); return o ? v.slice(o.length) : v; }
 let lang = store.get("ed-lang") === "ts" ? "ts" : "py";
 let focused = "code"; // panneau où se trouve le curseur
 
@@ -640,6 +641,13 @@ async function joinSession(secret) {
 
   // --- Liaison CodeMirror ↔ Y.Text, un document par langage et par onglet ---
   const ytexts = {}, sdocs = {};
+  // Sessions créées avant la suppression des commentaires par défaut : on les retire (édition normale, donc partagée)
+  function cleanOld() {
+    for (const l of LANGS) for (const k of DOCS) {
+      const d = sdocs[l][k], o = oldPrefix(d.getValue());
+      if (o) d.replaceRange("", d.posFromIndex(0), d.posFromIndex(o.length));
+    }
+  }
   let applyingRemote = false;
   for (const l of LANGS) {
     ytexts[l] = {}; sdocs[l] = {};
@@ -697,7 +705,7 @@ async function joinSession(secret) {
   const hasContent = () => !!meta.get("lang");
   function applyUpdate(u) {
     try { Y.applyUpdate(ydoc, b64.dec(u), "remote"); } catch { return; }
-    if (!ready && hasContent()) { ready = true; setLang(meta.get("lang"), true); setWaiting(null); render(); }
+    if (!ready && hasContent()) { ready = true; setLang(meta.get("lang"), true); setWaiting(null); cleanOld(); render(); }
   }
 
   let outbox = [], flushTimer = null, saveTimer = null;
@@ -859,7 +867,7 @@ async function joinSession(secret) {
     langChanged(l) { ydoc.transact(() => meta.set("lang", l), "local"); },
     sendRun(code, tests) { send({ t: "run", lang, code, tests, by: me.name }); },
   };
-  if (ready) { setLang(meta.get("lang"), true); setWaiting(null); }
+  if (ready) { setLang(meta.get("lang"), true); setWaiting(null); cleanOld(); }
   else setWaiting("En attente…");
   $("shareLink").value = shareLink();
   if (isHost) {
