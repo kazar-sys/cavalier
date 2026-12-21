@@ -180,7 +180,7 @@
     <label class="field">Langage<select id="sessLang"><option value="py">Python</option><option value="ts">TypeScript</option></select></label>
   </div>
   <div class="row"><input id="shareLink" readonly><button id="copyLink" class="primary icon" title="Copier" aria-label="Copier"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></div>
-  <div class="row end"><button id="leave" class="danger">Quitter la session</button></div>
+  <div class="row end"><button id="leave" class="danger">Terminer la session</button></div>
 </div>
 <main id="main">
   <section class="pane on" data-doc="code"><div class="ptitle">Code</div><div class="edwrap" id="edCode"></div></section>
@@ -299,11 +299,12 @@ showBoard(SEUL_4_4, 4, 4);
 showPath([[4, 4], [2, 5], [0, 4]]);
 ` },
 };
+// Texte d'un panneau hors session : ce qui a été tapé, ou l'étape 0 si le panneau est vide
 function savedText(l, k) {
-  const v = store.get(`ed-${l}-${k}`);
-  if (v === null) return STEP0[l][k];
+  let v = store.get(`ed-${l}-${k}`) ?? "";
   const o = oldPrefix(v);
-  return o ? v.slice(o.length) : v;
+  if (o) v = v.slice(o.length);
+  return v.trim() ? v : STEP0[l][k];
 }
 let lang = store.get("ed-lang") === "ts" ? "ts" : "py";
 let focused = "code"; // panneau où se trouve le curseur
@@ -777,7 +778,7 @@ async function createSession() {
     const secret = randId(18), room = await deriveRoom(secret), ydoc = new Y.Doc();
     ydoc.transact(() => {
       for (const l of LANGS) for (const k of DOCS)
-        ydoc.getText(`${l}-${k}`).insert(0, STEP0[l][k]);
+        ydoc.getText(`${l}-${k}`).insert(0, savedText(l, k));
       ydoc.getMap("meta").set("lang", lang);
     });
     store.set(`room-${room.id}`, b64.enc(Y.encodeStateAsUpdate(ydoc)));
@@ -807,7 +808,7 @@ $("copyLink").addEventListener("click", async () => {
   btn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
   setTimeout(() => { btn.innerHTML = icon; }, 1500);
 });
-// Quitter : l'hôte termine la session pour tout le monde, puis revient en solo
+// Terminer : l'hôte ferme la session pour tout le monde (le lien ne mène plus qu'à « Session terminée »), puis revient en solo
 $("leave").addEventListener("click", async () => {
   $("leave").disabled = true;
   if (shared) await shared.end();
@@ -899,6 +900,14 @@ async function joinSession(secret) {
     seen.add(msg.mid);
     const data = await seal(room.key, msg);
     for (const c of clients) if (c.connected) c.publish(room.topic, data, { qos: 0 });
+  }
+  // Message conservé par les serveurs relais : quiconque ouvre le lien ensuite le reçoit dès sa connexion
+  async function sendRetained(msg) {
+    msg.mid = randId(9); msg.from = me.id;
+    seen.add(msg.mid);
+    const data = await seal(room.key, msg);
+    const acks = clients.filter(c => c.connected).map(c => new Promise(ok => c.publish(room.topic, data, { qos: 1, retain: true }, ok)));
+    await Promise.race([Promise.all(acks), new Promise(ok => setTimeout(ok, 3000))]);
   }
   const fullState = () => b64.enc(Y.encodeStateAsUpdate(ydoc));
   const hasContent = () => !!meta.get("lang");
@@ -1058,8 +1067,7 @@ async function joinSession(secret) {
     async end() {
       ydoc.transact(() => meta.set("ended", true), "local");
       store.set(`room-${room.id}`, fullState());
-      await send({ t: "end", u: fullState() });
-      await new Promise(r => setTimeout(r, 600));
+      await sendRetained({ t: "end" });
     },
     viewChanged() { schedulePresence(); render(); },
     langChanged(l) { ydoc.transact(() => meta.set("lang", l), "local"); },
