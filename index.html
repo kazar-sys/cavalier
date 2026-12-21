@@ -24,6 +24,12 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
     font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header, #brief { flex: none; }
+  #brief { padding: 8px 14px 9px; background: var(--panel); border-bottom: 1px solid var(--line);
+    font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+  #brief ul, #brief ol { margin: 0; padding-left: 18px; }
+  #brief b { color: var(--ink); font-weight: 600; }
   header { display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 44px;
     background: var(--panel); border-bottom: 1px solid var(--line); }
   header h1 { font-size: 13px; margin: 0 auto 0 0; font-weight: 600; color: var(--ink); }
@@ -40,7 +46,7 @@
   :focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
   .label { color: var(--muted); font-size: 12px; }
 
-  main { display: grid; height: calc(100% - 44px);
+  main { display: grid; flex: 1; min-height: 0;
     grid-template-columns: minmax(0, 33fr) 4px minmax(0, 33fr) 4px minmax(0, 34fr); }
   section { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .gutter { background: var(--line); cursor: col-resize; position: relative; }
@@ -153,6 +159,18 @@
   <button id="share">Lancer une session</button>
   <button id="run" class="primary">▶ Exécuter <kbd id="runKey">Ctrl S</kbd></button>
 </header>
+<div id="brief">
+  <ul>
+    <li><b>But</b> : faire passer le cavalier une seule fois par chacune des 64 cases de l'échiquier.</li>
+    <li><b>À chaque saut</b> :
+      <ol>
+        <li>Déterminer les cases valides où le cavalier peut aller.</li>
+        <li>Évaluer leur priorité.</li>
+        <li>Avancer sur la case prioritaire et mettre à jour.</li>
+      </ol>
+    </li>
+  </ul>
+</div>
 <div id="sharePanel" class="pop" hidden>
   <button class="close" aria-label="Fermer"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
   <h3>Session</h3>
