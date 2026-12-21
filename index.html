@@ -488,10 +488,28 @@ function drawSquares(tint) {
     if (tint && tint(r, c)) { ctx.fillStyle = "rgba(47,91,211,0.30)"; ctx.fillRect(c * S, r * S, S, S); }
   }
 }
+// Cavalier en bois, dessiné d'après la pièce « Cburnett » (Wikimedia Commons, CC BY-SA 3.0), coordonnées 45×45
+const KNIGHT = {
+  body: new Path2D("M22,10 C32.5,11 38.5,18 38,39 L15,39 C15,30 25,32.5 23,18"),
+  head: new Path2D("M24,18 C24.38,20.91 18.45,25.37 16,27 C13,29 13.18,31.34 11,31 C9.958,30.06 12.41,27.96 11,28 C10,28 11.19,29.23 10,30 C9,30 5.997,31 6,26 C6,24 12,14 12,14 C12,14 13.89,12.1 14,10.5 C13.27,9.506 13.5,8.5 13.5,7.5 C14.5,6.5 16.5,10 16.5,10 L18.5,10 C18.5,10 19.28,8.008 21,7 C22,7 22,10 22,10"),
+  mane: new Path2D("M24.55,10.4 L24.1,11.85 L24.6,12 C27.75,13 30.25,14.49 32.5,18.75 C34.75,23.01 35.75,29.06 35.25,39 L35.2,39.5 L37.45,39.5 L37.5,39 C38,28.94 36.62,22.15 34.25,17.66 C31.88,13.17 28.46,11.02 25.06,10.5 z"),
+  base: new Path2D("M14.5,39 L38.5,39 L39.2,40.6 L14,40.6 z M12.5,40.6 L40.5,40.6 Q42,40.6 42,42.1 L42,42.8 Q42,43.8 41,43.8 L12,43.8 Q11,43.8 11,42.8 L11,42.1 Q11,40.6 12.5,40.6 z"),
+  nostril: new Path2D("M9.5,25.5 A0.5,0.5 0 1 1 8.5,25.5 A0.5,0.5 0 1 1 9.5,25.5 z"),
+  eye: new Path2D("M15,15.5 A0.5,1.5 0 1 1 14,15.5 A0.5,1.5 0 1 1 15,15.5 z"),
+};
 function drawKnight(r, c) {
-  ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.font = `${S * 0.72}px serif`; ctx.fillStyle = "#1f2328";
-  ctx.fillText("♞", c * S + S / 2, r * S + S / 2 + S * 0.04);
+  const k = S * 0.9 / 40;
+  ctx.save();
+  ctx.translate(c * S + S / 2 - 24.5 * k, r * S + S / 2 - 25 * k);
+  ctx.scale(k, k);
+  const wood = ctx.createLinearGradient(6, 7, 42, 20);
+  wood.addColorStop(0, "#b77b4a"); wood.addColorStop(0.5, "#7a4a26"); wood.addColorStop(1, "#432612");
+  ctx.fillStyle = wood; ctx.strokeStyle = "#1e120a"; ctx.lineWidth = 1.4; ctx.lineJoin = "round"; ctx.lineCap = "round";
+  for (const part of [KNIGHT.base, KNIGHT.body, KNIGHT.head]) { ctx.fill(part); ctx.stroke(part); }
+  ctx.globalAlpha = 0.55; ctx.fillStyle = "#d9a877"; ctx.fill(KNIGHT.mane); ctx.globalAlpha = 1;
+  ctx.fillStyle = "#1e120a"; ctx.fill(KNIGHT.nostril); ctx.stroke(KNIGHT.nostril);
+  ctx.transform(0.866, 0.5, -0.5, 0.866, 9.693, -5.173); ctx.fill(KNIGHT.eye); ctx.stroke(KNIGHT.eye);
+  ctx.restore();
 }
 function drawEmpty() { drawSquares(); }
 
@@ -509,8 +527,9 @@ function drawPath(path, n) {
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   shown.forEach(([r, c], i) => {
     if (i === shown.length - 1) return;
-    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(c * S + S / 2, r * S + S / 2, S * 0.22, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#1f2328"; ctx.font = `600 ${S * 0.22}px -apple-system, sans-serif`;
+    ctx.fillStyle = css("--dark"); ctx.strokeStyle = "rgba(60,40,20,0.55)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(c * S + S / 2, r * S + S / 2, S * 0.24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.font = `700 ${S * 0.23}px -apple-system, sans-serif`;
     ctx.fillText(String(i + 1), c * S + S / 2, r * S + S / 2 + 1);
   });
   if (shown.length) drawKnight(...shown[shown.length - 1]);
