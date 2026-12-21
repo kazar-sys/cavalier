@@ -115,6 +115,13 @@
   .CodeMirror { height: 100%; font-family: var(--mono); font-size: 13px; line-height: 1.55; }
   .cm-s-vsdark.CodeMirror { background: var(--bg); color: #d4d4d4; }
   .cm-s-vsdark .CodeMirror-gutters { background: var(--bg); border-right: 0; }
+  .CodeMirror-scrollbar-filler, .CodeMirror-gutter-filler { background: var(--bg); }
+  /* Barres de défilement fines et sombres, comme VS Code */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(121,121,121,.4); border: 2px solid transparent; background-clip: padding-box; border-radius: 5px; }
+  ::-webkit-scrollbar-thumb:hover { background-color: rgba(100,100,100,.7); }
+  * { scrollbar-color: rgba(121,121,121,.4) transparent; }
   .cm-s-vsdark .CodeMirror-linenumber { color: #6e7681; padding: 0 12px 0 8px; }
   .cm-s-vsdark .CodeMirror-cursor { border-left: 2px solid #aeafad; }
   .cm-s-vsdark div.CodeMirror-selected { background: #3a3d41; }
