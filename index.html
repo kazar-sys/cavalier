@@ -119,14 +119,9 @@
 <header>
   <h1>Éditeur d'entretien</h1>
   <div id="peers"></div>
-  <button id="share">Partager</button>
+  <button id="share">Lancer une session</button>
   <button id="helpBtn">Aide</button>
-  <span id="langBox"><span class="label">Langage</span>
-  <select id="lang">
-    <option value="py">Python</option>
-    <option value="ts">TypeScript</option>
-  </select></span>
-  <span id="langBadge" hidden></span>
+  <span id="langBadge"></span>
   <button id="run" class="primary" title="⌘/Ctrl + Entrée">▶ Exécuter</button>
 </header>
 <div id="help" class="pop" hidden></div>
@@ -202,8 +197,8 @@ const OLD_DEFAULTS = ["# Ton code ici\n", "# Les tests seront collés ici\n", "/
 function savedText(l, k) { const v = store.get(`ed-${l}-${k}`); return v === null || OLD_DEFAULTS.includes(v) ? "" : v; }
 let lang = store.get("ed-lang") === "ts" ? "ts" : "py";
 let focused = "code"; // panneau où se trouve le curseur
-$("lang").value = lang;
 const LANG_NAMES = { py: "Python", ts: "TypeScript" };
+$("langBadge").textContent = LANG_NAMES[lang];
 
 let docs = {};
 function makeDocs() {
@@ -273,7 +268,7 @@ applyCols();
 
 function setLang(l, fromRemote) {
   lang = l;
-  $("lang").value = l; $("sessLang").value = l; $("langBadge").textContent = LANG_NAMES[l];
+  $("sessLang").value = l; $("langBadge").textContent = LANG_NAMES[l];
   if (shared) docs = shared.docs[l];
   else { store.set("ed-lang", l); makeDocs(); }
   for (const k of ["code", "tests"]) { editors[k].swapDoc(docs[k]); editors[k].setOption("indentUnit", l === "py" ? 4 : 2); }
@@ -281,7 +276,6 @@ function setLang(l, fromRemote) {
   if (shared) { if (!fromRemote) shared.langChanged(l); shared.viewChanged(); }
   if (l === "py") getPyodide().catch(() => {});
 }
-$("lang").addEventListener("change", () => setLang($("lang").value, false));
 renderHelp();
 document.addEventListener("keydown", e => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); run(); } });
 
@@ -620,7 +614,7 @@ $("leave").addEventListener("click", () => {
 async function joinSession(secret) {
   // En session, le langage n'est réglable que par l'hôte (dans l'encadré de session), le candidat le voit seulement
   $("share").hidden = true; $("share").textContent = "Lien de session";
-  $("langBox").hidden = true; $("langBadge").hidden = false; $("langBadge").textContent = LANG_NAMES[lang];
+  $("langBadge").textContent = LANG_NAMES[lang];
   setWaiting("Connexion à la session…");
   const [Y] = await Promise.all([import(YJS_URL), loadScript(MQTT_URL)]);
   const room = await deriveRoom(secret);
