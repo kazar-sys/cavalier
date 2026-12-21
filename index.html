@@ -57,7 +57,6 @@
   .ptitle { height: 35px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 14px;
     background: var(--panel); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; }
   .pane.on .ptitle { color: var(--ink); box-shadow: inset 0 1px 0 var(--accent); background: var(--bg); }
-  .ptitle i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
   .edwrap { flex: 1; min-height: 0; position: relative; }
   .wait { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center;
     padding: 20px; text-align: center; background: rgba(31,31,31,.9); color: var(--muted); font-size: 13px; }
@@ -986,13 +985,6 @@ async function joinSession(secret) {
       c.append(dot, p.name + (p.self ? " (toi)" : ""));
       box.appendChild(c);
     }
-    document.querySelectorAll(".pane").forEach(pane => {
-      const t = pane.querySelector(".ptitle");
-      t.querySelectorAll("i").forEach(i => i.remove());
-      for (const p of peers.values()) if (p.lang === lang && p.doc === pane.dataset.doc) {
-        const i = document.createElement("i"); i.style.background = p.color; i.title = p.name + " est ici"; t.appendChild(i);
-      }
-    });
     drawCursors();
   }
 
