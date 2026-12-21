@@ -824,7 +824,7 @@ $("leave").addEventListener("click", async () => {
 
 async function joinSession(secret) {
   // En session, le langage n'est réglable que par l'hôte (dans l'encadré de session), le candidat le voit seulement
-  $("share").hidden = true; $("share").textContent = "Lien de session";
+  $("share").hidden = true;
   setWaiting("Connexion à la session…");
   const [Y] = await Promise.all([import(YJS_URL), loadScript(MQTT_URL)]);
   const room = await deriveRoom(secret);
