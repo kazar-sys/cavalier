@@ -50,6 +50,9 @@
   #sharePanel { position: fixed; right: 16px; top: 60px; width: 440px; max-width: calc(100% - 32px); background: var(--panel);
     border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: 6px 16px 14px; z-index: 10; }
   #sharePanel .row { display: flex; gap: 8px; }
+  #names { margin: 4px 0 14px; }
+  .field { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+  .field input { font: inherit; font-size: 14px; color: var(--ink); padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; }
   #shareLink { flex: 1; min-width: 0; font: 12.5px var(--mono); padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; }
   .CodeMirror { height: 100%; font-family: var(--mono); font-size: 13px; }
   #right { background: var(--panel); }
@@ -87,10 +90,15 @@
 <div id="help" hidden></div>
 <div id="sharePanel" hidden>
   <h3>Session partagée</h3>
+  <div id="names" class="row" hidden>
+    <label class="field">Ton prénom<input id="hostName" maxlength="30" autocomplete="off"></label>
+    <label class="field">Prénom du candidat<input id="guestName" maxlength="30" autocomplete="off" placeholder="ex. Camille"></label>
+  </div>
   <p>Envoie ce lien à l'autre personne : vous écrivez tous les deux dans <b>Code</b> et <b>Tests</b>, et chaque exécution s'affiche chez les deux.</p>
   <div class="row"><input id="shareLink" readonly><button id="copyLink" class="primary">Copier</button></div>
   <p class="label">Les échanges passent chiffrés par un serveur public ; seuls ceux qui ont le lien peuvent les lire.</p>
   <button id="leave">Quitter la session</button>
+  <p class="label">Quitter ne coupe rien pour l'autre : le lien reste valable, et tu peux revenir avec.</p>
 </div>
 <main>
   <section id="left">
@@ -469,7 +477,7 @@ const MQTT_URL = "https://cdn.jsdelivr.net/npm/mqtt@5.15.2/dist/mqtt.min.js";
 const BROKERS = ["wss://broker.hivemq.com:8884/mqtt", "wss://broker.emqx.io:8084/mqtt"];
 const LANGS = ["py", "ts"], DOCS = ["code", "tests"];
 const PALETTE = ["#0b8a7a", "#c2255c", "#e67700", "#1971c2", "#5c940d"];
-const colorOf = name => name === "Recruteur" ? "#7048e8" : name === "Candidat" ? "#d9480f"
+const colorOf = (role, name) => role === "host" ? "#7048e8" : role === "guest" ? "#d9480f"
   : PALETTE[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % PALETTE.length];
 
 const b64 = {
@@ -509,7 +517,7 @@ async function createSession() {
       ydoc.getMap("meta").set("lang", lang);
     });
     store.set(`room-${room.id}`, b64.enc(Y.encodeStateAsUpdate(ydoc)));
-    store.set(`room-${room.id}-name`, "Recruteur");
+    store.set(`room-${room.id}-host`, "1");
     store.set("share-open", "1");
     location.hash = secret; // → hashchange → rechargement en mode partagé
   } catch (e) {
@@ -548,8 +556,14 @@ async function joinSession(secret) {
   const saved = store.get(`room-${room.id}`);
   if (saved) { try { Y.applyUpdate(ydoc, b64.dec(saved), "storage"); } catch { /* état local illisible : ignoré */ } }
   const meta = ydoc.getMap("meta");
-  const me = { id: randId(6), name: store.get(`room-${room.id}-name`) || "Candidat" };
-  me.color = colorOf(me.name);
+  // Rôle : celui qui a créé la session est l'hôte (son prénom vient de son navigateur),
+  // les autres sont candidats (prénom saisi par l'hôte, partagé dans la session)
+  const isHost = store.get(`room-${room.id}-host`) === "1" || store.get(`room-${room.id}-name`) === "Recruteur";
+  const hostName = () => (store.get("my-name") || "").trim() || "Simon";
+  const guestName = () => String(meta.get("guest") || "").trim().slice(0, 30) || "Candidat";
+  const me = { id: randId(6), role: isHost ? "host" : "guest" };
+  me.name = isHost ? hostName() : guestName();
+  me.color = colorOf(me.role, me.name);
   const peers = new Map();   // id → { name, color, lang, doc, sel, seen }
   const online = new Set();  // brokers connectés
   let ready = !!meta.get("lang");
@@ -628,6 +642,8 @@ async function joinSession(secret) {
     }, 40);
   });
   meta.observe(ev => {
+    if (!isHost && me.name !== guestName()) { me.name = guestName(); render(); sendPresence(); }
+    if (ev.transaction.origin !== "local" && document.activeElement !== $("guestName")) $("guestName").value = meta.get("guest") || "";
     const l = meta.get("lang");
     if (ev.transaction.origin !== "local" && ready && LANGS.includes(l) && l !== lang) setLang(l, true);
   });
@@ -637,7 +653,7 @@ async function joinSession(secret) {
   function presence() {
     const d = docs[current], yt = ytexts[lang][current];
     const rel = i => Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(yt, i));
-    return { t: "pres", name: me.name, lang, doc: current,
+    return { t: "pres", name: me.name, role: me.role, lang, doc: current,
       sel: { a: rel(d.indexFromPos(d.getCursor("anchor"))), h: rel(d.indexFromPos(d.getCursor("head"))) } };
   }
   function sendPresence() { clearTimeout(presTimer); presTimer = null; if (ready) send(presence()); }
@@ -705,7 +721,7 @@ async function joinSession(secret) {
         break;
       case "pres": {
         const name = String(m.name || "Invité").slice(0, 30);
-        peers.set(m.from, { name, color: colorOf(name), lang: LANGS.includes(m.lang) ? m.lang : "py",
+        peers.set(m.from, { name, color: colorOf(m.role, name), lang: LANGS.includes(m.lang) ? m.lang : "py",
           doc: DOCS.includes(m.doc) ? m.doc : "code", sel: m.sel && m.sel.h ? m.sel : null, seen: Date.now() });
         render();
         break;
@@ -754,7 +770,24 @@ async function joinSession(secret) {
   if (ready) { setLang(meta.get("lang"), true); setWaiting(null); }
   else setWaiting("En attente de l'autre participant… (il doit avoir la page ouverte)");
   $("shareLink").value = shareLink();
-  if (store.get("share-open")) { store.set("share-open", ""); $("sharePanel").hidden = false; }
+  if (isHost) {
+    $("names").hidden = false;
+    $("hostName").value = hostName();
+    $("guestName").value = meta.get("guest") || "";
+    $("hostName").addEventListener("input", () => {
+      store.set("my-name", $("hostName").value.trim());
+      me.name = hostName(); render(); schedulePresence();
+    });
+    let nameTimer = null;
+    $("guestName").addEventListener("input", () => {
+      clearTimeout(nameTimer);
+      nameTimer = setTimeout(() => ydoc.transact(() => meta.set("guest", $("guestName").value.trim().slice(0, 30)), "local"), 300);
+    });
+  }
+  if (store.get("share-open")) {
+    store.set("share-open", ""); $("sharePanel").hidden = false;
+    if (isHost) $("guestName").focus();
+  }
   render();
 }
 
