@@ -503,7 +503,7 @@ const KNIGHT = {
   eye: new Path2D("M15,15.5 A0.5,1.5 0 1 1 14,15.5 A0.5,1.5 0 1 1 15,15.5 z"),
 };
 function drawKnight(r, c) {
-  const k = S * 0.9 / 40;
+  const k = S * 0.78 / 40;
   ctx.save();
   ctx.translate(c * S + S / 2 - 24.5 * k, r * S + S / 2 - 25 * k);
   ctx.scale(k, k);
@@ -532,8 +532,8 @@ function drawPath(path, n) {
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   shown.forEach(([r, c], i) => {
     if (i === shown.length - 1) return;
-    ctx.fillStyle = css("--dark"); ctx.strokeStyle = "rgba(60,40,20,0.55)"; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(c * S + S / 2, r * S + S / 2, S * 0.24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#75603f"; // marron de no-made (--brown)
+    ctx.beginPath(); ctx.arc(c * S + S / 2, r * S + S / 2, S * 0.24, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#fff"; ctx.font = `700 ${S * 0.23}px -apple-system, sans-serif`;
     ctx.fillText(String(i + 1), c * S + S / 2, r * S + S / 2 + 1);
   });
