@@ -190,7 +190,7 @@
       <button id="replay">↺ Rejouer</button>
       <button id="skip">⏭ Passer</button>
       <span class="label">Vitesse</span>
-      <input id="speed" type="range" min="0" max="100" value="25">
+      <input id="speed" type="range" min="0" max="100" value="50">
     </div>
     <div id="boardBox">
       <canvas id="board" width="680" height="680"></canvas>
@@ -502,10 +502,12 @@ const KNIGHT = {
   nostril: new Path2D("M9.5,25.5 A0.5,0.5 0 1 1 8.5,25.5 A0.5,0.5 0 1 1 9.5,25.5 z"),
   eye: new Path2D("M15,15.5 A0.5,1.5 0 1 1 14,15.5 A0.5,1.5 0 1 1 15,15.5 z"),
 };
-function drawKnight(r, c) {
-  const k = S * 0.78 / 40;
+function drawKnight(r, c) { drawKnightAt(c * S + S / 2, r * S + S / 2, 1); }
+// Cavalier centré sur (x, y) en pixels, agrandi de scale (pendant un saut)
+function drawKnightAt(x, y, scale) {
+  const k = S * 0.78 / 40 * scale;
   ctx.save();
-  ctx.translate(c * S + S / 2 - 24.5 * k, r * S + S / 2 - 25 * k);
+  ctx.translate(x - 24.5 * k, y - 25 * k);
   ctx.scale(k, k);
   const wood = ctx.createLinearGradient(6, 7, 42, 20);
   wood.addColorStop(0, "#b77b4a"); wood.addColorStop(0.5, "#7a4a26"); wood.addColorStop(1, "#432612");
@@ -518,26 +520,44 @@ function drawKnight(r, c) {
 }
 function drawEmpty() { drawSquares(); }
 
-function drawPath(path, n) {
+const center = ([r, c]) => [c * S + S / 2, r * S + S / 2];
+const isJump = (a, b) => { const dr = Math.abs(a[0] - b[0]), dc = Math.abs(a[1] - b[1]); return (dr === 1 && dc === 2) || (dr === 2 && dc === 1); };
+
+// Parcours jusqu'à la case n. t < 1 : le cavalier est en plein saut vers la case n (0 = départ, 1 = arrivé).
+function drawPath(path, n, t = 1) {
   const shown = path.slice(0, n).filter(inside);
-  const seen = new Set(shown.map(([r, c]) => r * N + c));
+  const flying = t < 1 && shown.length >= 2;
+  const landed = flying ? shown.slice(0, -1) : shown;
+  const seen = new Set(landed.map(([r, c]) => r * N + c));
   drawSquares((r, c) => seen.has(r * N + c));
-  ctx.lineWidth = 3; ctx.lineJoin = "round";
-  for (let i = 1; i < shown.length; i++) {
-    const [a, b] = [shown[i - 1], shown[i]];
-    const dr = Math.abs(a[0] - b[0]), dc = Math.abs(a[1] - b[1]);
-    ctx.strokeStyle = (dr === 1 && dc === 2) || (dr === 2 && dc === 1) ? "rgba(31,35,40,0.55)" : "rgba(194,55,43,0.9)";
-    ctx.beginPath(); ctx.moveTo(a[1] * S + S / 2, a[0] * S + S / 2); ctx.lineTo(b[1] * S + S / 2, b[0] * S + S / 2); ctx.stroke();
+  ctx.lineWidth = 3; ctx.lineJoin = "round"; ctx.lineCap = "round";
+  const line = (a, b, from, to) => {
+    ctx.strokeStyle = isJump(a, b) ? "rgba(31,35,40,0.55)" : "rgba(194,55,43,0.9)";
+    ctx.beginPath(); ctx.moveTo(...from); ctx.lineTo(...to); ctx.stroke();
+  };
+  for (let i = 1; i < landed.length; i++) line(landed[i - 1], landed[i], center(landed[i - 1]), center(landed[i]));
+  let pos = landed.length ? center(landed[landed.length - 1]) : null, lift = 0;
+  if (flying) {
+    const a = landed[landed.length - 1], b = shown[shown.length - 1], [ax, ay] = center(a), [bx, by] = center(b);
+    const e = 0.5 - 0.5 * Math.cos(Math.PI * t); // départ et arrivée en douceur
+    pos = [ax + (bx - ax) * e, ay + (by - ay) * e];
+    lift = Math.sin(Math.PI * t);
+    line(a, b, [ax, ay], pos);
   }
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  shown.forEach(([r, c], i) => {
-    if (i === shown.length - 1) return;
+  landed.forEach(([r, c], i) => {
+    if (!flying && i === landed.length - 1) return; // le cavalier est posé dessus
     ctx.fillStyle = "#75603f"; // marron de no-made (--brown)
     ctx.beginPath(); ctx.arc(c * S + S / 2, r * S + S / 2, S * 0.24, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#fff"; ctx.font = `700 ${S * 0.23}px -apple-system, sans-serif`;
     ctx.fillText(String(i + 1), c * S + S / 2, r * S + S / 2 + 1);
   });
-  if (shown.length) drawKnight(...shown[shown.length - 1]);
+  if (!pos) return;
+  if (lift) { // ombre au sol pendant le saut
+    ctx.fillStyle = `rgba(0,0,0,${0.25 - 0.12 * lift})`;
+    ctx.beginPath(); ctx.ellipse(pos[0], pos[1] + S * 0.3, S * (0.3 - 0.08 * lift), S * 0.08, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  drawKnightAt(pos[0], pos[1] - lift * S * 0.35, 1 + 0.15 * lift);
 }
 
 function drawGrid(item) {
@@ -545,8 +565,23 @@ function drawGrid(item) {
   if (inside([item.r, item.c])) drawKnight(item.r, item.c);
 }
 
-function delay() { const v = +$("speed").value; return Math.round(700 * Math.pow(1 - v / 100, 2)) + 12; }
-function stop() { if (timer) { clearTimeout(timer); timer = null; } }
+// Temps par case (saut compris) : environ 2,2 s au plus lent, 0,6 s à mi-course, 60 ms au plus rapide
+function delay() { const v = +$("speed").value; return Math.round(2100 * Math.pow(1 - v / 100, 2)) + 60; }
+let anim = null;
+function stop() {
+  if (timer) { clearTimeout(timer); timer = null; }
+  if (anim) { cancelAnimationFrame(anim); anim = null; }
+}
+// Saut animé vers la case n du parcours, puis done()
+function fly(path, n, dur, done) {
+  const t0 = performance.now();
+  const frame = now => {
+    const t = Math.min(1, (now - t0) / dur);
+    drawPath(path, n, t);
+    if (t < 1) anim = requestAnimationFrame(frame); else { anim = null; done(); }
+  };
+  anim = requestAnimationFrame(frame);
+}
 
 function play() {
   stop();
@@ -557,10 +592,15 @@ function play() {
     if (qi + 1 < queue.length) timer = setTimeout(() => { qi++; step = 0; play(); }, 1200);
     return;
   }
-  step = Math.min(step + 1, item.path.length);
-  drawPath(item.path, step);
-  if (step < item.path.length) timer = setTimeout(play, delay());
-  else if (qi + 1 < queue.length) timer = setTimeout(() => { qi++; step = 0; play(); }, 900);
+  const p = item.path, d = delay();
+  step = Math.min(step + 1, p.length);
+  const jumps = step >= 2 && inside(p[step - 2]) && inside(p[step - 1]);
+  const after = () => {
+    if (step < p.length) timer = setTimeout(play, jumps ? d * 0.35 : d);
+    else if (qi + 1 < queue.length) timer = setTimeout(() => { qi++; step = 0; play(); }, 900);
+  };
+  if (jumps) fly(p, step, d * 0.65, after);
+  else { drawPath(p, step); after(); }
 }
 function replay() { if (!queue.length) return; qi = 0; step = 0; play(); }
 function skip() {
