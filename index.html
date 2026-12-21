@@ -212,6 +212,15 @@ function makeDocs() {
 if (secretFromHash()) docs = { code: CodeMirror.Doc(""), tests: CodeMirror.Doc("") };
 else makeDocs();
 
+// Retour arrière dans l'indentation : recule jusqu'au cran précédent, comme VS Code
+function backspaceIndent(cm) {
+  if (cm.somethingSelected() || cm.listSelections().length > 1) return CodeMirror.Pass;
+  const cur = cm.getCursor(), before = cm.getLine(cur.line).slice(0, cur.ch);
+  if (!before || /[^ ]/.test(before)) return CodeMirror.Pass;
+  const unit = cm.getOption("indentUnit"), n = before.length % unit || unit;
+  cm.replaceRange("", { line: cur.line, ch: cur.ch - n }, cur, "+delete");
+}
+
 // Deux éditeurs côte à côte : Code et Tests
 const editors = {};
 for (const [k, id] of [["code", "edCode"], ["tests", "edTests"]]) {
@@ -219,6 +228,7 @@ for (const [k, id] of [["code", "edCode"], ["tests", "edTests"]]) {
     lineNumbers: true, indentUnit: lang === "py" ? 4 : 2, tabSize: 4, matchBrackets: true, theme: "vsdark",
     extraKeys: {
       Tab: cm => cm.execCommand(cm.somethingSelected() ? "indentMore" : "insertSoftTab"),
+      Backspace: backspaceIndent,
       "Cmd-Enter": () => run(), "Ctrl-Enter": () => run(),
     },
   });
