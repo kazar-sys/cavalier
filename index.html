@@ -52,7 +52,7 @@
   main { display: grid; flex: 1; min-height: 0;
     grid-template-columns: minmax(0, 33fr) 4px minmax(0, 33fr) 4px minmax(0, 34fr); }
   section { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-  .gutter { background: var(--line); cursor: col-resize; position: relative; }
+  .gutter { background: var(--line); cursor: col-resize; position: relative; touch-action: none; }
   .gutter::after { content: ""; position: absolute; inset: 0 -4px; } /* zone de saisie plus large */
   .gutter:hover, .gutter.drag { background: var(--accent); }
   body.resizing { cursor: col-resize; user-select: none; }
@@ -227,11 +227,19 @@ const N = 8;
 const $ = id => document.getElementById(id);
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch { /* stockage indisponible */ } },
+  set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } }, // false : stockage indisponible ou plein
   remove(k) { try { localStorage.removeItem(k); } catch { /* stockage indisponible */ } },
 };
 // Session partagée : la clé secrète est dans le hash de l'URL (#…), voir plus bas
 let shared = null;
+// État d'une session ; si la place manque, celui des autres sessions est supprimé
+function saveRoom(id, v) {
+  if (store.set(`room-${id}`, v)) return true;
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith("room-") && !k.startsWith(`room-${id}`)) localStorage.removeItem(k);
+  } catch { return false; }
+  return store.set(`room-${id}`, v);
+}
 function secretFromHash() { const h = location.hash.slice(1); return /^[A-Za-z0-9_-]{16,64}$/.test(h) ? h : null; }
 
 // Encadré de session : fermé par la croix ou par un clic ailleurs que sur lui ou son bouton
@@ -415,11 +423,11 @@ document.querySelectorAll(".gutter").forEach(g => {
       if (!frame) frame = requestAnimationFrame(() => { frame = 0; applyCols(); }); // une mise en page par image
     };
     const up = () => {
-      g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up);
+      g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up); g.removeEventListener("pointercancel", up);
       g.classList.remove("drag"); document.body.classList.remove("resizing");
       store.set("ed-cols", JSON.stringify(cols));
     };
-    g.addEventListener("pointermove", move); g.addEventListener("pointerup", up);
+    g.addEventListener("pointermove", move); g.addEventListener("pointerup", up); g.addEventListener("pointercancel", up);
   });
   g.addEventListener("dblclick", () => { cols = COLS_DEFAULT.slice(); store.set("ed-cols", JSON.stringify(cols)); applyCols(); });
 });
@@ -628,7 +636,8 @@ const loaded = {};
 function loadScript(src) {
   if (!loaded[src]) loaded[src] = new Promise((res, rej) => {
     const s = document.createElement("script");
-    s.src = src; s.onload = res; s.onerror = () => rej(new Error("Impossible de charger " + src));
+    s.src = src; s.onload = res;
+    s.onerror = () => { delete loaded[src]; s.remove(); rej(new Error("Impossible de charger " + src)); }; // nouvel essai au prochain appel
     document.head.appendChild(s);
   });
   return loaded[src];
@@ -653,6 +662,7 @@ function getPyodide() {
     });
     return py;
   })();
+  pyPromise.catch(() => { pyPromise = null; }); // nouvel essai à la prochaine exécution
   return pyPromise;
 }
 
@@ -810,7 +820,7 @@ async function createSession() {
       ydoc.getMap("meta").set("hostWho", who); // place de l'hôte réservée à ce navigateur
     });
     store.set(`room-${room.id}-who`, who);
-    store.set(`room-${room.id}`, b64.enc(Y.encodeStateAsUpdate(ydoc)));
+    if (!saveRoom(room.id, b64.enc(Y.encodeStateAsUpdate(ydoc)))) throw new Error("stockage du navigateur indisponible");
     store.set("share-open", "1");
     location.hash = secret; // → hashchange → rechargement en mode partagé
   } catch (e) {
@@ -881,6 +891,15 @@ async function joinSession(secret) {
   // --- Liaison CodeMirror ↔ Y.Text, un document par langage et par onglet ---
   const sdocs = {};
   let applyingRemote = false;
+  // Annuler / rétablir passent par Yjs : chacun n'annule que ses propres modifications, jamais celles de l'autre
+  const undo = Object.fromEntries(LANGS.map(l => [l, Object.fromEntries(DOCS.map(k =>
+    [k, new Y.UndoManager(ydoc.getText(`${l}-${k}`), { trackedOrigins: new Set(["local"]) })]))]));
+  const undoRedo = (cm, redo) => {
+    const k = cm === editors.tests ? "tests" : "code", um = undo[lang][k];
+    redo ? um.redo() : um.undo();
+  };
+  CodeMirror.commands.undo = cm => undoRedo(cm, false);
+  CodeMirror.commands.redo = cm => undoRedo(cm, true);
   for (const l of LANGS) {
     sdocs[l] = {};
     for (const k of DOCS) {
@@ -963,8 +982,8 @@ async function joinSession(secret) {
   let outbox = [], flushTimer = null, saveTimer = null;
   ydoc.on("update", (u, origin) => {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => store.set(`room-${room.id}`, fullState()), 400);
-    if (origin !== "local") return;
+    saveTimer = setTimeout(() => saveRoom(room.id, fullState()), 400);
+    if (origin !== "local" && !(origin instanceof Y.UndoManager)) return;
     outbox.push(u);
     if (!flushTimer) flushTimer = setTimeout(() => {
       const merged = Y.mergeUpdates(outbox); outbox = []; flushTimer = null;
@@ -1095,10 +1114,17 @@ async function joinSession(secret) {
   addEventListener("pagehide", () => send({ t: "bye" }));
 
   // Fin de la session pour ce navigateur : terminée par l'hôte, ou place refusée (bye : prévient les autres)
+  // Session terminée : le navigateur n'en garde que la mention « terminée », ni le code ni les prénoms
+  function forget() {
+    clearTimeout(saveTimer);
+    const d = new Y.Doc(); d.getMap("meta").set("ended", true);
+    saveRoom(room.id, b64.enc(Y.encodeStateAsUpdate(d)));
+  }
   async function close(text, bye) {
     if (ended) return;
     ended = true;
     clearInterval(heartbeat);
+    if (!bye) forget();
     if (bye) await send({ t: "bye" });
     for (const c of clients) c.end(!bye);
     showEnded(text);
@@ -1108,7 +1134,7 @@ async function joinSession(secret) {
     docs: sdocs,
     async end() {
       setMeta("ended", true);
-      store.set(`room-${room.id}`, fullState());
+      forget();
       await sendRetained({ t: "end" });
     },
     viewChanged() { schedulePresence(); render(); },
