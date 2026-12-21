@@ -31,6 +31,9 @@
   button:hover { background: #3a3a3a; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   button.primary:hover { background: var(--accent-hi); }
+  #run { display: inline-flex; align-items: center; gap: 8px; }
+  kbd { font: 11px/1 -apple-system, BlinkMacSystemFont, sans-serif; padding: 3px 5px; border-radius: 3px;
+    background: rgba(255,255,255,.18); color: #fff; letter-spacing: .02em; }
   button, select, label:has(select), input[type=checkbox], input[type=radio] { cursor: pointer; }
   button:disabled { opacity: .5; cursor: default; }
   :focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
@@ -117,17 +120,19 @@
   .cm-s-vsdark div.CodeMirror-selected { background: #3a3d41; }
   .cm-s-vsdark.CodeMirror-focused div.CodeMirror-selected { background: #264f78; }
   .cm-s-vsdark .CodeMirror-line::selection, .cm-s-vsdark .CodeMirror-line > span::selection { background: #264f78; }
-  .cm-s-vsdark .cm-keyword { color: #569cd6; }
-  .cm-s-vsdark .cm-atom { color: #569cd6; }
-  .cm-s-vsdark .cm-def { color: #dcdcaa; }
-  .cm-s-vsdark .cm-builtin { color: #dcdcaa; }
+  .cm-s-vsdark .cm-keyword, .cm-s-vsdark .cm-atom, .cm-s-vsdark .cm-self { color: #569cd6; }
+  .cm-s-vsdark .cm-control { color: #c586c0; }
+  .cm-s-vsdark .cm-fn, .cm-s-vsdark .cm-def, .cm-s-vsdark .cm-builtin, .cm-s-vsdark .cm-meta { color: #dcdcaa; }
   .cm-s-vsdark .cm-variable, .cm-s-vsdark .cm-variable-2, .cm-s-vsdark .cm-property { color: #9cdcfe; }
-  .cm-s-vsdark .cm-variable-3, .cm-s-vsdark .cm-type { color: #4ec9b0; }
+  .cm-s-vsdark .cm-constant { color: #4fc1ff; }
+  .cm-s-vsdark .cm-type, .cm-s-vsdark .cm-variable-3 { color: #4ec9b0; }
   .cm-s-vsdark .cm-string, .cm-s-vsdark .cm-string-2 { color: #ce9178; }
   .cm-s-vsdark .cm-number { color: #b5cea8; }
   .cm-s-vsdark .cm-comment { color: #6a9955; }
-  .cm-s-vsdark .cm-meta { color: #dcdcaa; }
-  .cm-s-vsdark .cm-operator, .cm-s-vsdark .cm-punctuation, .cm-s-vsdark .cm-bracket { color: #d4d4d4; }
+  .cm-s-vsdark .cm-operator, .cm-s-vsdark .cm-punctuation { color: #d4d4d4; }
+  .cm-s-vsdark .cm-br0 { color: #ffd700; }
+  .cm-s-vsdark .cm-br1 { color: #da70d6; }
+  .cm-s-vsdark .cm-br2 { color: #179fff; }
   .cm-s-vsdark .cm-error { color: #f44747; background: none; }
   .cm-s-vsdark span.CodeMirror-matchingbracket { color: inherit; outline: 1px solid #888; }
   .cm-s-vsdark span.CodeMirror-nonmatchingbracket { color: #f44747; }
@@ -138,7 +143,7 @@
   <h1>Entretien intermédiaire Galadrim</h1>
   <div id="peers"></div>
   <button id="share">Lancer une session</button>
-  <button id="run" class="primary" title="⌘/Ctrl + Entrée">▶ Exécuter</button>
+  <button id="run" class="primary">▶ Exécuter <kbd id="runKey">Ctrl S</kbd></button>
 </header>
 <div id="sharePanel" class="pop" hidden>
   <button class="close" aria-label="Fermer"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
@@ -200,9 +205,66 @@ function savedText(l, k) { const v = store.get(`ed-${l}-${k}`) ?? "", o = oldPre
 let lang = store.get("ed-lang") === "ts" ? "ts" : "py";
 let focused = "code"; // panneau où se trouve le curseur
 
+// Coloration à la VS Code (Dark+) : on reprend les modes Python et TypeScript de CodeMirror
+// et on affine leurs jetons (mots-clés de contrôle, fonctions, types, constantes, crochets par profondeur)
+const VS_WORDS = {
+  py: {
+    control: new Set("if elif else for while break continue return yield try except finally raise with as import from pass await async del assert match case".split(" ")),
+    types: new Set("int float str bool list dict set tuple object type range bytes frozenset complex Exception ValueError TypeError KeyError IndexError".split(" ")),
+  },
+  ts: {
+    control: new Set("if else for while do break continue return yield try catch finally throw switch case default import export from await as".split(" ")),
+    types: new Set("number string boolean any unknown void never object bigint symbol Array Record Map Set Promise".split(" ")),
+  },
+};
+function defineVsMode(name, baseSpec, lang) {
+  const W = VS_WORDS[lang];
+  CodeMirror.defineMode(name, config => {
+    const base = CodeMirror.getMode(config, baseSpec);
+    return {
+      startState: () => ({ inner: CodeMirror.startState(base), prev: null, depth: 0 }),
+      copyState: s => ({ inner: CodeMirror.copyState(base, s.inner), prev: s.prev, depth: s.depth }),
+      token(stream, state) {
+        const style = base.token(stream, state.inner), w = stream.current();
+        if (!style || style === "punctuation") {
+          if (/^[([{]$/.test(w)) return "br" + (state.depth++ % 3);
+          if (/^[)\]}]$/.test(w)) { state.depth = Math.max(0, state.depth - 1); return "br" + (state.depth % 3); }
+          return style;
+        }
+        const prev = state.prev;
+        state.prev = null;
+        if (/comment|string|number|meta|error/.test(style)) return style;
+        if (style === "keyword" || style === "atom") {
+          state.prev = w;
+          return W.control.has(w) ? "control" : style;
+        }
+        if (style === "operator") return /^[a-z]+$|^=>$/.test(w) ? "keyword" : style;
+        if (style === "variable-2" && (w === "self" || w === "cls")) return "self";
+        if (!/^(variable|variable-2|variable-3|def|property|builtin|type)$/.test(style)) return style;
+        const call = stream.match(/^\s*\(/, false);
+        const arrow = lang === "ts" && stream.match(/^\s*=\s*(async\s*)?(\([^()]*\)|[\w$]+)\s*(:[^=]*)?=>/, false);
+        if (["class", "interface", "type", "enum"].includes(prev) || style === "type" || style === "variable-3" || W.types.has(w)) return "type";
+        if (prev === "def" || prev === "function" || call || arrow) return /^[A-Z][a-z]/.test(w) ? "type" : "fn";
+        if (/^[A-Z][A-Z0-9_]*$/.test(w)) return "constant";
+        if (/^[A-Z][a-z]/.test(w)) return "type";
+        if (style === "property" || style === "builtin") return style === "builtin" ? "fn" : "property";
+        if (lang === "ts" && style === "def" && prev === "const") return "constant";
+        return "variable";
+      },
+      indent: base.indent && ((s, ...rest) => base.indent(s.inner, ...rest)),
+      blankLine: base.blankLine && (s => base.blankLine(s.inner)),
+      innerMode: s => ({ state: s.inner, mode: base }),
+      electricInput: base.electricInput, electricChars: base.electricChars,
+      lineComment: base.lineComment, blockComment: base.blockComment, closeBrackets: base.closeBrackets,
+    };
+  });
+}
+defineVsMode("vs-py", { name: "python", version: 3 }, "py");
+defineVsMode("vs-ts", { name: "javascript", typescript: true }, "ts");
+
 let docs = {};
 function makeDocs() {
-  const mode = lang === "py" ? "python" : "text/typescript";
+  const mode = "vs-" + lang;
   for (const k of ["code", "tests"]) {
     docs[k] = CodeMirror.Doc(savedText(lang, k), mode);
     const key = `ed-${lang}-${k}`;
@@ -229,7 +291,7 @@ for (const [k, id] of [["code", "edCode"], ["tests", "edTests"]]) {
     extraKeys: {
       Tab: cm => cm.execCommand(cm.somethingSelected() ? "indentMore" : "insertSoftTab"),
       Backspace: backspaceIndent,
-      "Cmd-Enter": () => run(), "Ctrl-Enter": () => run(),
+      "Cmd-Enter": () => run(), "Ctrl-Enter": () => run(), "Cmd-S": () => run(), "Ctrl-S": () => run(),
     },
   });
   cm.swapDoc(docs[k]);
@@ -285,7 +347,12 @@ function setLang(l, fromRemote) {
   if (shared) { if (!fromRemote) shared.langChanged(l); shared.viewChanged(); }
   if (l === "py") getPyodide().catch(() => {});
 }
-document.addEventListener("keydown", e => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); run(); } });
+// Exécuter : ⌘S / Ctrl S (et ⌘/Ctrl + Entrée), partout dans la page
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+$("runKey").textContent = IS_MAC ? "⌘S" : "Ctrl S";
+document.addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === "Enter" || e.key.toLowerCase() === "s")) { e.preventDefault(); run(); }
+});
 
 // ---------------------------------------------------------------------------
 // Console
@@ -663,7 +730,7 @@ async function joinSession(secret) {
     ytexts[l] = {}; sdocs[l] = {};
     for (const k of DOCS) {
       const yt = ydoc.getText(`${l}-${k}`);
-      const d = CodeMirror.Doc(yt.toString(), l === "py" ? "python" : "text/typescript");
+      const d = CodeMirror.Doc(yt.toString(), "vs-" + l);
       ytexts[l][k] = yt; sdocs[l][k] = d;
       // Local → Yjs : on reporte la différence entre les deux textes (robuste aux changements groupés)
       d.on("change", () => {
@@ -783,7 +850,6 @@ async function joinSession(secret) {
       c.append(dot, p.name + (p.self ? " (toi)" : ""));
       box.appendChild(c);
     }
-    if (online.size && !peers.size) { const s = document.createElement("span"); s.textContent = "en attente…"; box.appendChild(s); }
     document.querySelectorAll(".pane").forEach(pane => {
       const t = pane.querySelector(".ptitle");
       t.querySelectorAll("i").forEach(i => i.remove());
