@@ -463,7 +463,17 @@ document.addEventListener("keydown", e => {
 // ---------------------------------------------------------------------------
 // Console
 // ---------------------------------------------------------------------------
+// Pendant une exécution, ce qui est affiché après un show_board / show_path attend la fin de son animation :
+// résultat 1, animation 1, résultat 2, animation 2…
 function log(text, cls) {
+  if (running && queue.length) { (queue[queue.length - 1].after ||= []).push([text, cls]); return; }
+  write(text, cls);
+}
+function release(i) {
+  const item = queue[i];
+  if (item && item.after) { const lines = item.after; item.after = null; for (const [t, c] of lines) write(t, c); }
+}
+function write(text, cls) {
   const s = String(text);
   for (const line of s.replace(/\n$/, "").split("\n")) {
     const span = document.createElement("span");
@@ -480,6 +490,7 @@ $("clear").addEventListener("click", () => { $("console").textContent = ""; });
 // ---------------------------------------------------------------------------
 const cv = $("board"), ctx = cv.getContext("2d"), S = cv.width / N;
 let queue = [], qi = 0, step = 0, timer = null;
+let running = false, pendingRun = null; // exécution en cours, et celle demandée pendant
 
 function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
 function inside(p) { return Array.isArray(p) && p.length === 2 && p[0] >= 0 && p[0] < N && p[1] >= 0 && p[1] < N; }
@@ -587,15 +598,16 @@ function play() {
   const item = queue[qi];
   if (item.type === "grid") {
     drawGrid(item);
-    if (qi + 1 < queue.length) timer = setTimeout(() => { qi++; step = 0; play(); }, 1200);
+    timer = setTimeout(() => { release(qi); if (qi + 1 < queue.length) { qi++; step = 0; play(); } }, 1200);
     return;
   }
   const p = item.path, d = delay();
   step = Math.min(step + 1, p.length);
   const jumps = step >= 2 && inside(p[step - 2]) && inside(p[step - 1]);
   const after = () => {
-    if (step < p.length) timer = setTimeout(play, jumps ? d * 0.35 : d);
-    else if (qi + 1 < queue.length) timer = setTimeout(() => { qi++; step = 0; play(); }, 900);
+    if (step < p.length) { timer = setTimeout(play, jumps ? d * 0.35 : d); return; }
+    release(qi);
+    if (qi + 1 < queue.length) timer = setTimeout(() => { qi++; step = 0; play(); }, 900);
   };
   if (jumps) fly(p, step, d * 0.65, after);
   else { drawPath(p, step); after(); }
@@ -604,6 +616,7 @@ function replay() { if (!queue.length) return; qi = 0; step = 0; play(); }
 function skip() {
   stop();
   if (!queue.length) return;
+  queue.forEach((_, i) => release(i));
   qi = queue.length - 1;
   const item = queue[qi];
   if (item.type === "grid") drawGrid(item); else { step = item.path.length; drawPath(item.path, step); }
@@ -740,7 +753,6 @@ async function runTs(code, tests) {
 }
 
 // remote : exécution demandée par l'autre participant d'une session partagée ({ lang, code, tests, by })
-let running = false, pendingRun = null;
 async function run(remote) {
   if (shared && shared.isEnded()) return;
   if (running) { if (remote) pendingRun = remote; return; }
