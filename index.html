@@ -162,8 +162,8 @@
 </header>
 <div id="brief">
   <ul>
-    <li><b>But</b> : faire passer le cavalier une seule fois par chacune des 64 cases de l'échiquier.</li>
-    <li><b>À chaque saut</b> :
+    <li><b>Problème</b> : faire passer le cavalier une seule fois par chacune des 64 cases de l'échiquier.</li>
+    <li><b>Le but de l'algorithme final sera</b> :
       <ol>
         <li>Déterminer les cases valides où le cavalier peut aller.</li>
         <li>Évaluer leur priorité.</li>
@@ -179,9 +179,9 @@
     <li><code>MOVES</code> : les 8 sauts du cavalier, à parcourir dans cet ordre.</li>
     <li class="py"><code>visited[ligne][colonne]</code> : <code>True</code> si la case est déjà visitée.</li>
     <li class="ts"><code>visited[ligne][colonne]</code> : <code>true</code> si la case est déjà visitée.</li>
-    <li><code>grid(rows)</code> : génère <code>visited</code> à partir d'une liste de lignes (<code>C</code> = cavalier, <code>x</code> = case visitée, <code>.</code> = case libre).</li>
   </ul>
   <ul>
+    <li><code>grid(rows)</code> : génère <code>visited</code> à partir d'une liste de lignes (<code>C</code> = cavalier, <code>x</code> = case visitée, <code>.</code> = case libre).</li>
     <li class="py"><code>check(libellé, lambda: valeur, attendu)</code> vérifie un résultat.</li>
     <li class="ts"><code>check(libellé, () =&gt; valeur, attendu)</code> vérifie un résultat.</li>
     <li class="py"><code>show_board(grille, ligne, colonne)</code> affiche une grille.</li>
