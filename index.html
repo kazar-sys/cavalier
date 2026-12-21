@@ -30,6 +30,7 @@
   button:hover { background: #3a3a3a; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   button.primary:hover { background: var(--accent-hi); }
+  button, select, label:has(select), input[type=checkbox], input[type=radio] { cursor: pointer; }
   button:disabled { opacity: .5; cursor: default; }
   :focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
   .label { color: var(--muted); font-size: 12px; }
@@ -63,12 +64,16 @@
 
   .pop { position: fixed; right: 12px; top: 52px; width: 440px; max-width: calc(100% - 24px); background: #202020;
     border: 1px solid var(--edge); border-radius: 6px; box-shadow: 0 8px 28px rgba(0,0,0,.5); padding: 4px 16px 14px; z-index: 10; }
-  .pop h3 { font-size: 14px; color: #e7e7e7; }
-  .pop code { font-family: var(--mono); font-size: 12px; background: var(--field); padding: 1px 4px; border-radius: 3px; }
-  .pop ul { padding-left: 18px; }
+  .pop h3 { font-size: 14px; color: #e7e7e7; padding-right: 28px; }
+  .pop .close { position: absolute; top: 10px; right: 10px; width: 26px; height: 26px; padding: 0; display: inline-flex;
+    align-items: center; justify-content: center; border: 0; border-radius: 4px; background: transparent; color: var(--muted); }
+  .pop .close:hover { background: var(--field); color: var(--ink); }
   .pop .row { display: flex; gap: 8px; }
-  #settings { margin: 4px 0 14px; }
-  .pop .row.end { justify-content: flex-end; margin-top: 14px; }
+  #settings { margin: 4px 0 16px; }
+  .pop .row.end { justify-content: flex-end; margin-top: 28px; }
+  button.icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; padding: 0; }
+  button.danger { background: #c42b1c; border-color: #c42b1c; color: #fff; border-radius: 6px; padding: 6px 16px; font-weight: 500; }
+  button.danger:hover { background: #d4392a; border-color: #d4392a; }
   .field { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
   .field input, .field select, #shareLink { font: inherit; font-size: 13px; color: var(--ink); background: var(--field);
     padding: 5px 8px; border: 1px solid var(--edge); border-radius: 4px; }
@@ -77,7 +82,20 @@
   #right { background: var(--panel); }
   .bar { display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 35px; flex: none; border-bottom: 1px solid var(--line); }
   .bar button { padding: 2px 9px; font-size: 12px; }
-  input[type=range] { accent-color: var(--accent); }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 110px; height: 18px; margin: 0;
+    background: transparent; cursor: pointer; --p: 60%; }
+  input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
+    background: linear-gradient(to right, var(--accent) var(--p), var(--edge) var(--p)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px;
+    border-radius: 50%; background: #fff; transition: box-shadow .15s; }
+  input[type=range]:hover::-webkit-slider-thumb, input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 6px rgba(0,120,212,.35); }
+  input[type=range]:active::-webkit-slider-thumb { box-shadow: 0 0 0 8px rgba(0,120,212,.45); }
+  input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--edge); }
+  input[type=range]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--accent); }
+  input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; transition: box-shadow .15s; }
+  input[type=range]:hover::-moz-range-thumb { box-shadow: 0 0 0 6px rgba(0,120,212,.35); }
+  input[type=range]:active::-moz-range-thumb { box-shadow: 0 0 0 8px rgba(0,120,212,.45); }
+  input[type=range]:focus-visible { outline: none; }
   #boardBox { padding: 12px 12px 6px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
   canvas { width: 100%; max-width: 340px; aspect-ratio: 1; border-radius: 3px; }
   #boardLabel { font-size: 12px; min-height: 20px; text-align: center; }
@@ -120,20 +138,19 @@
   <h1>Éditeur d'entretien</h1>
   <div id="peers"></div>
   <button id="share">Lancer une session</button>
-  <button id="helpBtn">Aide</button>
   <span id="langBadge"></span>
   <button id="run" class="primary" title="⌘/Ctrl + Entrée">▶ Exécuter</button>
 </header>
-<div id="help" class="pop" hidden></div>
 <div id="sharePanel" class="pop" hidden>
+  <button class="close" aria-label="Fermer"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
   <h3>Session</h3>
   <div id="settings" class="row">
-    <label class="field">Ton prénom<input id="hostName" maxlength="30" autocomplete="off"></label>
-    <label class="field">Prénom du candidat<input id="guestName" maxlength="30" autocomplete="off" placeholder="ex. Camille"></label>
+    <label class="field">Moi<input id="hostName" maxlength="30" autocomplete="off"></label>
+    <label class="field">Candidat<input id="guestName" maxlength="30" autocomplete="off" placeholder="Prénom"></label>
     <label class="field">Langage<select id="sessLang"><option value="py">Python</option><option value="ts">TypeScript</option></select></label>
   </div>
-  <div class="row"><input id="shareLink" readonly><button id="copyLink" class="primary">Copier</button></div>
-  <div class="row end"><button id="leave">Quitter la session</button></div>
+  <div class="row"><input id="shareLink" readonly><button id="copyLink" class="primary icon" title="Copier" aria-label="Copier"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></div>
+  <div class="row end"><button id="leave" class="danger">Quitter la session</button></div>
 </div>
 <main id="main">
   <section class="pane on" data-doc="code"><div class="ptitle">Code</div><div class="edwrap" id="edCode"></div></section>
@@ -168,26 +185,11 @@ const store = {
 let shared = null;
 function secretFromHash() { const h = location.hash.slice(1); return /^[A-Za-z0-9_-]{16,64}$/.test(h) ? h : null; }
 
-// ---------------------------------------------------------------------------
-// Aide
-// ---------------------------------------------------------------------------
-const HELP = {
-  py: { check: 'check("libellé", lambda: f(1, 2), attendu)', path: "show_path(path)", board: "show_board(grille, ligne, colonne)", print: "print(...)" },
-  ts: { check: 'check("libellé", () => f(1, 2), attendu)', path: "showPath(path)", board: "showBoard(grille, ligne, colonne)", print: "console.log(...)" },
-};
-function renderHelp() {
-  const h = HELP[lang];
-  $("help").innerHTML = `
-    <h3>Aide</h3>
-    <ul>
-      <li><code>${h.print}</code> : affiche dans la console.</li>
-      <li><code>${h.check}</code> : vérifie un résultat, affiche ✓ ou ✗.</li>
-      <li><code>${h.path}</code> : anime un parcours sur l'échiquier (liste de cases <code>[ligne, colonne]</code>).</li>
-      <li><code>${h.board}</code> : affiche une grille 8×8 de booléens (cases visitées) et une pièce.</li>
-    </ul>
-    <p class="label">La case (0, 0) est en haut à gauche.</p>`;
-}
-$("helpBtn").addEventListener("click", () => { $("help").hidden = !$("help").hidden; });
+// Encadré de session : fermé par la croix ou par un clic ailleurs que sur lui ou son bouton
+document.addEventListener("click", e => { if (e.target.closest(".pop .close")) e.target.closest(".pop").hidden = true; });
+document.addEventListener("pointerdown", e => {
+  if (!$("sharePanel").hidden && !$("sharePanel").contains(e.target) && !$("share").contains(e.target)) $("sharePanel").hidden = true;
+});
 
 // ---------------------------------------------------------------------------
 // Éditeur : deux documents (Code, Tests) par langage
@@ -272,11 +274,9 @@ function setLang(l, fromRemote) {
   if (shared) docs = shared.docs[l];
   else { store.set("ed-lang", l); makeDocs(); }
   for (const k of ["code", "tests"]) { editors[k].swapDoc(docs[k]); editors[k].setOption("indentUnit", l === "py" ? 4 : 2); }
-  renderHelp();
   if (shared) { if (!fromRemote) shared.langChanged(l); shared.viewChanged(); }
   if (l === "py") getPyodide().catch(() => {});
 }
-renderHelp();
 document.addEventListener("keydown", e => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); run(); } });
 
 // ---------------------------------------------------------------------------
@@ -378,6 +378,8 @@ function skip() {
   $("boardLabel").textContent = labelFor(item);
 }
 $("replay").addEventListener("click", replay);
+function paintSpeed() { $("speed").style.setProperty("--p", $("speed").value + "%"); }
+$("speed").addEventListener("input", paintSpeed); paintSpeed();
 $("skip").addEventListener("click", skip);
 
 function toSquares(x) {
@@ -509,6 +511,7 @@ async function runTs(code, tests) {
 // remote : exécution demandée par l'autre participant d'une session partagée ({ lang, code, tests, by })
 let running = false, pendingRun = null;
 async function run(remote) {
+  if (shared && shared.isEnded()) return;
   if (running) { if (remote) pendingRun = remote; return; }
   if (remote && remote.lang !== lang) setLang(remote.lang, true);
   running = true; $("run").disabled = true;
@@ -603,10 +606,14 @@ $("share").addEventListener("click", () => {
 $("copyLink").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText($("shareLink").value); }
   catch { $("shareLink").select(); document.execCommand("copy"); }
-  $("copyLink").textContent = "Copié ✓";
-  setTimeout(() => { $("copyLink").textContent = "Copier"; }, 1500);
+  const btn = $("copyLink"), icon = btn.innerHTML;
+  btn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+  setTimeout(() => { btn.innerHTML = icon; }, 1500);
 });
-$("leave").addEventListener("click", () => {
+// Quitter : l'hôte termine la session pour tout le monde, puis revient en solo
+$("leave").addEventListener("click", async () => {
+  $("leave").disabled = true;
+  if (shared) await shared.end();
   history.replaceState(null, "", location.pathname + location.search);
   location.reload();
 });
@@ -622,6 +629,7 @@ async function joinSession(secret) {
   const saved = store.get(`room-${room.id}`);
   if (saved) { try { Y.applyUpdate(ydoc, b64.dec(saved), "storage"); } catch { /* état local illisible : ignoré */ } }
   const meta = ydoc.getMap("meta");
+  if (meta.get("ended")) { showEnded(); return; }
   // Rôle : celui qui a créé la session est l'hôte (son prénom vient de son navigateur),
   // les autres sont candidats (prénom saisi par l'hôte, partagé dans la session)
   const isHost = store.get(`room-${room.id}-host`) === "1" || store.get(`room-${room.id}-name`) === "Recruteur";
@@ -632,7 +640,7 @@ async function joinSession(secret) {
   me.color = colorOf(me.role, me.name);
   const peers = new Map();   // id → { name, color, lang, doc, sel, seen }
   const online = new Set();  // brokers connectés
-  let ready = !!meta.get("lang");
+  let ready = !!meta.get("lang"), ended = false;
 
   // --- Liaison CodeMirror ↔ Y.Text, un document par langage et par onglet ---
   const ytexts = {}, sdocs = {};
@@ -708,6 +716,7 @@ async function joinSession(secret) {
     }, 40);
   });
   meta.observe(ev => {
+    if (meta.get("ended")) { if (ev.transaction.origin !== "local") finish(); return; }
     if (!isHost && me.name !== guestName()) { me.name = guestName(); render(); sendPresence(); }
     if (ev.transaction.origin !== "local" && document.activeElement !== $("guestName")) $("guestName").value = meta.get("guest") || "";
     const l = meta.get("lang");
@@ -749,6 +758,7 @@ async function joinSession(secret) {
   }
 
   function render() {
+    if (ended) return;
     const box = $("peers"); box.textContent = "";
     if (!online.size) {
       const s = document.createElement("span"); s.className = "off"; s.textContent = "● Hors ligne"; box.appendChild(s);
@@ -794,6 +804,10 @@ async function joinSession(secret) {
         break;
       }
       case "bye": peers.delete(m.from); render(); break;
+      case "end":
+        if (typeof m.u === "string") applyUpdate(m.u);
+        finish();
+        break;
       case "run":
         if (LANGS.includes(m.lang) && typeof m.code === "string" && typeof m.tests === "string")
           run({ lang: m.lang, code: m.code, tests: m.tests, by: String(m.by || "l'autre participant").slice(0, 30) });
@@ -817,7 +831,7 @@ async function joinSession(secret) {
   });
 
   let tick = 0;
-  setInterval(() => {
+  const heartbeat = setInterval(() => {
     tick++;
     const now = Date.now();
     let changed = false;
@@ -828,8 +842,23 @@ async function joinSession(secret) {
   }, 10000);
   addEventListener("pagehide", () => send({ t: "bye" }));
 
+  function finish() {
+    if (ended) return;
+    ended = true;
+    clearInterval(heartbeat);
+    for (const c of clients) c.end(true);
+    showEnded();
+  }
+
   shared = {
     docs: sdocs,
+    isEnded: () => ended,
+    async end() {
+      ydoc.transact(() => meta.set("ended", true), "local");
+      store.set(`room-${room.id}`, fullState());
+      await send({ t: "end", u: fullState() });
+      await new Promise(r => setTimeout(r, 600));
+    },
     viewChanged() { schedulePresence(); render(); },
     langChanged(l) { ydoc.transact(() => meta.set("lang", l), "local"); },
     sendRun(code, tests) { send({ t: "run", lang, code, tests, by: me.name }); },
@@ -858,6 +887,13 @@ async function joinSession(secret) {
     if (isHost) $("guestName").focus();
   }
   render();
+}
+
+function showEnded() {
+  $("peers").textContent = "";
+  $("share").hidden = true; $("sharePanel").hidden = true;
+  $("run").disabled = true;
+  setWaiting("Session terminée");
 }
 
 function setWaiting(text) {
