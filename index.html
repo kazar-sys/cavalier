@@ -10,6 +10,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js" integrity="sha384-ZYmwuq4n2gOcNxMSiJ6jyTj+BbIrilr7p6dlq6q5nmSWKmsH9UU4K1qqjycMkfmR" crossorigin="anonymous"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/python/python.min.js" integrity="sha384-Xy+2exU6lBoT4OpUOtnQb+cUpn+nlJQEHvRobWVtwz6wIsw4oNoO7xyd/l8rYgMy" crossorigin="anonymous"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js" integrity="sha384-g0o+WW9mdIxA7LaaCKTkRm0M5TVT+Bb4s9eocxPsI2G0Xm0POG9iD6G6qP1IIsfS" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/clike/clike.min.js" integrity="sha384-o9m634t2Hy35pPNKd9Xe16ntbSw11jCOuKPDrzQGXI8k87L2JZthaA3rwmJjnF7Z" crossorigin="anonymous"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js" integrity="sha384-LjCI3E8qhhxXZvu7+FCvqx9eZYSowFvuJ7z54KsgI/BDPGKEuysqCg/vYiKHvC4Y" crossorigin="anonymous"></script>
 <style>
   /* Thème sombre inspiré de VS Code (Dark Modern) */
@@ -31,7 +32,7 @@
     font-size: 12.5px; line-height: 1.5; color: var(--muted); }
   #brief ul, #brief ol { margin: 0; padding-left: 18px; }
   #brief code { font: 11.5px var(--mono); color: #9cdcfe; }
-  html[data-lang="py"] #brief .ts, html[data-lang="ts"] #brief .py { display: none; }
+  html[data-lang="py"] #brief :is(.ts, .java):not(.py), html[data-lang="ts"] #brief :is(.py, .java):not(.ts), html[data-lang="java"] #brief :is(.py, .ts):not(.java) { display: none; }
   #brief b { color: var(--ink); font-weight: 600; }
   header { display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 44px;
     background: var(--panel); border-bottom: 1px solid var(--line); }
@@ -184,19 +185,21 @@
     <li>Le cavalier saute en L : 2 cases, puis 1 sur le côté.</li>
     <li class="py">Case = <code>(ligne, colonne)</code>, de 0 à 7, <code>(0, 0)</code> en haut à gauche.</li>
     <li class="ts">Case = <code>Square</code> = <code>[ligne, colonne]</code>, de 0 à 7, <code>[0, 0]</code> en haut à gauche.</li>
+    <li class="java">Case = <code>Square(row, col)</code>, de 0 à 7, <code>(0, 0)</code> en haut à gauche.</li>
     <li><code>N</code> : taille de l'échiquier.</li>
     <li><code>MOVES</code> : les 8 sauts du cavalier, à parcourir dans cet ordre.</li>
     <li class="py"><code>visited[ligne][colonne]</code> : <code>True</code> si la case est déjà visitée.</li>
-    <li class="ts"><code>visited[ligne][colonne]</code> : <code>true</code> si la case est déjà visitée.</li>
+    <li class="ts java"><code>visited[ligne][colonne]</code> : <code>true</code> si la case est déjà visitée.</li>
   </ul>
   <ul>
     <li><code>grid(rows)</code> : génère <code>visited</code> à partir d'une liste de lignes (<code>C</code> = cavalier, <code>x</code> = case visitée, <code>.</code> = case libre).</li>
     <li class="py"><code>check(libellé, lambda: valeur, attendu)</code> vérifie un résultat.</li>
     <li class="ts"><code>check(libellé, () =&gt; valeur, attendu)</code> vérifie un résultat.</li>
+    <li class="java"><code>check(libellé, () -&gt; valeur, attendu)</code> vérifie un résultat.</li>
     <li class="py"><code>show_board(grille, ligne, colonne)</code> affiche une grille.</li>
-    <li class="ts"><code>showBoard(grille, ligne, colonne)</code> affiche une grille.</li>
+    <li class="ts java"><code>showBoard(grille, ligne, colonne)</code> affiche une grille.</li>
     <li class="py"><code>show_path(cases)</code> anime un parcours.</li>
-    <li class="ts"><code>showPath(cases)</code> anime un parcours.</li>
+    <li class="ts java"><code>showPath(cases)</code> anime un parcours.</li>
   </ul>
 </div>
 <div id="sharePanel" class="pop" hidden>
@@ -205,7 +208,7 @@
   <div id="settings" class="row">
     <label class="field">Moi<input id="hostName" maxlength="30" autocomplete="off"></label>
     <label class="field">Candidat<input id="guestName" maxlength="30" autocomplete="off" placeholder="Prénom"></label>
-    <label class="field">Langage<select id="sessLang"><option value="py">Python</option><option value="ts">TypeScript</option></select></label>
+    <label class="field">Langage<select id="sessLang"><option value="py">Python</option><option value="ts">TypeScript</option><option value="java">Java</option></select></label>
   </div>
   <div class="row"><input id="shareLink" readonly><button id="copyLink" class="primary icon" title="Copier" aria-label="Copier"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></div>
   <div class="row end"><button id="releaseSeat">Libérer la place du candidat</button><button id="leave" class="danger">Terminer la session</button></div>
@@ -260,8 +263,8 @@ document.addEventListener("pointerdown", e => {
 // ---------------------------------------------------------------------------
 // Éditeur : deux documents (Code, Tests) par langage
 // ---------------------------------------------------------------------------
-const LANGS = ["py", "ts"], DOCS = ["code", "tests"];
-const indentOf = l => l === "py" ? 4 : 2;
+const LANGS = ["py", "ts", "java"], DOCS = ["code", "tests"];
+const indentOf = l => l === "ts" ? 2 : 4;
 // Étape 0 de l'exercice : contenu de départ des panneaux
 const STEP0 = {
   py: { code: `N = 8
@@ -311,8 +314,40 @@ check("8 sauts", () => MOVES.length, 8);
 showBoard(CAVALIER_EN_4_4, 4, 4);
 showPath([[4, 4], [2, 5], [0, 4]]);
 ` },
+  java: { code: `record Square(int row, int col) {}
+
+static final int N = 8;
+
+static final int[][] MOVES = {{-2, 1}, {-1, 2}, {1, 2}, {2, 1}, {2, -1}, {1, -2}, {-1, -2}, {-2, -1}};
+
+static boolean[][] grid(String... rows) {
+    boolean[][] visited = new boolean[rows.length][];
+    for (int r = 0; r < rows.length; r++) {
+        visited[r] = new boolean[rows[r].length()];
+        for (int c = 0; c < rows[r].length(); c++) {
+            visited[r][c] = rows[r].charAt(c) != '.';
+        }
+    }
+    return visited;
+}
+`, tests: `boolean[][] CAVALIER_EN_4_4 = grid(
+    "........",
+    "........",
+    "........",
+    "........",
+    "....C...",
+    "........",
+    "........",
+    "........"
+);
+
+System.out.println("Sauts possibles : " + Arrays.deepToString(MOVES));
+check("8 sauts", () -> MOVES.length, 8);
+showBoard(CAVALIER_EN_4_4, 4, 4);
+showPath(List.of(new Square(4, 4), new Square(2, 5), new Square(0, 4)));
+` },
 };
-let lang = store.get("ed-lang") === "ts" ? "ts" : "py";
+let lang = LANGS.includes(store.get("ed-lang")) ? store.get("ed-lang") : "py";
 document.documentElement.dataset.lang = lang;
 let focused = "code"; // panneau où se trouve le curseur
 
@@ -326,6 +361,10 @@ const VS_WORDS = {
   ts: {
     control: new Set("if else for while do break continue return yield try catch finally throw switch case default import export from await as".split(" ")),
     types: new Set("number string boolean any unknown void never object bigint symbol Array Record Map Set Promise".split(" ")),
+  },
+  java: {
+    control: new Set("if else for while do break continue return try catch finally throw switch case default import package yield".split(" ")),
+    types: new Set("int long short byte char float double boolean void var String".split(" ")),
   },
 };
 function defineVsMode(name, baseSpec, lang) {
@@ -354,7 +393,7 @@ function defineVsMode(name, baseSpec, lang) {
         if (!/^(variable|variable-2|variable-3|def|property|builtin|type)$/.test(style)) return style;
         const call = stream.match(/^\s*\(/, false);
         const arrow = lang === "ts" && stream.match(/^\s*=\s*(async\s*)?(\([^()]*\)|[\w$]+)\s*(:[^=]*)?=>/, false);
-        if (["class", "interface", "type", "enum"].includes(prev) || style === "type" || style === "variable-3" || W.types.has(w)) return "type";
+        if (["class", "interface", "type", "enum", "record"].includes(prev) || style === "type" || style === "variable-3" || W.types.has(w)) return "type";
         if (prev === "def" || prev === "function" || call || arrow) return /^[A-Z][a-z]/.test(w) ? "type" : "fn";
         if (/^[A-Z][A-Z0-9_]*$/.test(w)) return "constant";
         if (/^[A-Z][a-z]/.test(w)) return "type";
@@ -372,6 +411,7 @@ function defineVsMode(name, baseSpec, lang) {
 }
 defineVsMode("vs-py", { name: "python", version: 3 }, "py");
 defineVsMode("vs-ts", { name: "javascript", typescript: true }, "ts");
+defineVsMode("vs-java", "text/x-java", "java");
 
 // Hors session, les quatre documents vivent en mémoire : chaque ouverture de la page repart de l'étape 0
 const soloDocs = Object.fromEntries(LANGS.map(l =>
@@ -640,7 +680,7 @@ const api = {
 };
 
 // ---------------------------------------------------------------------------
-// Exécution : Python (Pyodide) ou TypeScript (compilateur TS), dans le navigateur
+// Exécution : Python (Pyodide), TypeScript (compilateur TS) ou Java (javac et TeaVM), dans le navigateur
 // ---------------------------------------------------------------------------
 const loaded = {};
 // Empreintes des scripts chargés à la demande : le navigateur refuse un fichier modifié sur le CDN
@@ -664,7 +704,7 @@ let stats = { ok: 0, total: 0 };
 function report(ok) { stats.total++; if (ok) stats.ok++; }
 const TS_URL = "https://cdn.jsdelivr.net/npm/typescript@5.6.3/lib/typescript.js";
 // Charge à l'avance le moteur du langage choisi, pour que la première exécution ne l'attende pas
-function preload(l) { (l === "py" ? getPyodide() : loadScript(TS_URL)).catch(() => {}); }
+function preload(l) { (l === "py" ? getPyodide() : l === "ts" ? loadScript(TS_URL) : getJava()).catch(() => {}); }
 let pyPromise = null;
 function getPyodide() {
   if (!pyPromise) pyPromise = (async () => {
@@ -762,6 +802,130 @@ async function runTs(code, tests) {
   const showBoard = (g, r = -1, c = -1) => api.pushGrid(g, r, c);
   try { new Function("console", "check", "showPath", "showBoard", out.outputText)(cons, check, showPath, showBoard); }
   catch (e) { log(`Erreur : ${e && e.message || e}`, "err"); }
+}
+
+// Java : Code et Tests forment une seule classe Main, compilée en WebAssembly dans un worker (java/worker.js).
+// Code en est le corps (méthodes, records…), Tests celui d'une méthode ; les import sont remontés en tête du fichier.
+const JAVA_PAGE = `import java.util.*;
+
+class Page {
+    interface Value { Object get() throws Exception; }
+
+    static String show(Object x) {
+        if (x instanceof String s) return '"' + s + '"';
+        String s = Arrays.deepToString(new Object[] { x });
+        return s.substring(1, s.length() - 1);
+    }
+
+    static boolean check(String label, Value value, Object expected) {
+        Object got;
+        try {
+            got = value.get();
+        } catch (Throwable e) {
+            System.out.println("\\u0001report 0");
+            System.out.println("✗ " + label + " : erreur " + e);
+            return false;
+        }
+        boolean ok = Objects.deepEquals(got, expected);
+        System.out.println("\\u0001report " + (ok ? 1 : 0));
+        System.out.println(ok ? "✓ " + label : "✗ " + label + " : attendu " + show(expected) + ", obtenu " + show(got));
+        return ok;
+    }
+
+    static boolean check(String label, Object value, Object expected) {
+        return check(label, () -> value, expected);
+    }
+
+    static void showPath(Iterable<?> path) {
+        if (path == null) {
+            System.out.println("showPath : attendu une liste de cases, reçu null");
+            return;
+        }
+        StringBuilder out = new StringBuilder();
+        for (Object square : path) out.append(show(square)).append(';');
+        System.out.println("\\u0001path " + out);
+    }
+
+    static void showBoard(boolean[][] grid) { showBoard(grid, -1, -1); }
+
+    static void showBoard(boolean[][] grid, int row, int col) {
+        StringBuilder out = new StringBuilder();
+        for (boolean[] line : grid) {
+            for (boolean seen : line) out.append(seen ? 'x' : '.');
+            out.append(';');
+        }
+        System.out.println("\\u0001grid " + row + " " + col + " " + out);
+    }
+}
+`;
+let javaWorker = null, javaSeq = 0;
+const javaWaiting = new Map(); // demandes en cours : id → { ok, ko }
+function getJava() {
+  if (!javaWorker) {
+    const w = javaWorker = new Worker("java/worker.js");
+    const fail = msg => {
+      if (javaWorker === w) javaWorker = null; // nouvel essai au prochain appel
+      w.terminate();
+      for (const p of javaWaiting.values()) p.ko(new Error(msg));
+      javaWaiting.clear();
+    };
+    w.onmessage = ({ data }) => {
+      if (data.error) { fail(data.error); return; }
+      const p = javaWaiting.get(data.id);
+      javaWaiting.delete(data.id);
+      if (p) p.ok(data);
+    };
+    w.onerror = () => fail("Impossible de charger le compilateur Java");
+  }
+  return Promise.resolve(javaWorker);
+}
+// Compile Code et Tests ; les positions des erreurs sont ramenées à chaque panneau
+async function compileJava(code, tests, wasm) {
+  const imports = [];
+  const hoist = src => src.replace(/^[ \t]*import\s+[\w.*\s]+;/gm, m => { imports.push(m.replace(/\s+/g, " ")); return m.replace(/[^\n]/g, " "); });
+  const body = hoist(code), calls = hoist(tests);
+  const head = `import java.util.*; import java.util.function.*; import java.util.stream.*; ${imports.join(" ")} class Main extends Page {\n`;
+  const mid = "\nvoid runTests() throws Throwable {\n";
+  const source = head + body + mid + calls + "\n}\npublic static void main(String[] args) { try { new Main().runTests(); } catch (Throwable e) { System.err.println(\"Erreur : \" + e); } }\n}\n";
+  const w = await getJava(), id = ++javaSeq;
+  const res = await new Promise((ok, ko) => {
+    javaWaiting.set(id, { ok, ko });
+    w.postMessage({ id, files: { "Page.java": JAVA_PAGE, "Main.java": source }, wasm });
+  });
+  const testsAt = head.length + body.length + mid.length;
+  const clamp = (x, max) => Math.max(0, Math.min(x, max));
+  res.diags = res.diags.filter(d => d.severity !== "other").map(d => {
+    const k = d.start >= testsAt ? "tests" : "code", text = k === "code" ? code : tests, base = k === "code" ? head.length : testsAt;
+    const from = clamp(d.start - base, text.length), to = clamp(d.end - base, text.length);
+    return { k, from, len: Math.max(0, to - from), line: text.slice(0, from).split("\n").length, located: d.start >= 0,
+      warn: d.severity === "warning", msg: d.message, src: d.type };
+  });
+  return res;
+}
+async function runJava(code, tests) {
+  const res = await compileJava(code, tests, true);
+  if (!res.ok) {
+    for (const d of res.diags.filter(d => !d.warn))
+      log(`Erreur${d.located ? ` (${d.k === "code" ? "Code" : "Tests"}, ligne ${d.line})` : ""} : ${d.msg}`, "err");
+    if (!res.diags.some(d => !d.warn)) log("Erreur de compilation", "err");
+    return;
+  }
+  const { load } = await import("./java/compiler.wasm-runtime.js");
+  // Sortie de Page : une ligne qui commence par \u0001 est une commande pour la page, les autres vont dans la console
+  const line = s => {
+    if (s[0] !== "\u0001") { log(s); return; }
+    const [cmd, ...args] = s.slice(1).split(" ");
+    if (cmd === "report") report(args[0] === "1");
+    else if (cmd === "grid") api.pushGrid(args[2].split(";").slice(0, -1).map(r => [...r].map(c => c === "x")), +args[0], +args[1]);
+    else if (cmd === "path") api.pushPath(args.join(" ").split(";").slice(0, -1).map(q => (q.match(/-?\d+/g) || []).map(Number)));
+  };
+  const printer = out => { let buf = ""; const f = c => { if (c === 10) { out(buf); buf = ""; } else buf += String.fromCharCode(c); }; f.flush = () => { if (buf) f(10); }; return f; };
+  const stdout = printer(line), stderr = printer(s => log(s, "err"));
+  try {
+    const app = await load(res.wasm, { installImports(o) { o.teavmConsole.putcharStdout = stdout; o.teavmConsole.putcharStderr = stderr; } });
+    await app.exports.main([]);
+  } catch (e) { stdout.flush(); log(`Erreur : ${e && e.message || e}`, "err"); }
+  stdout.flush(); stderr.flush();
 }
 
 // ---------------------------------------------------------------------------
@@ -886,12 +1050,14 @@ async function diagnosePy(code, tests) {
   return JSON.parse((await getPyDiag())(code, tests));
 }
 
+async function diagnoseJava(code, tests) { return (await compileJava(code, tests, false)).diags.filter(d => d.located); }
+
 let diagMarks = [], diagSeq = 0, diagTimer = null;
 function scheduleDiagnostics(ms = 400) { clearTimeout(diagTimer); diagTimer = setTimeout(diagnose, ms); }
 async function diagnose() {
   const seq = ++diagSeq, l = lang, code = docs.code.getValue(), tests = docs.tests.getValue();
   let list;
-  try { list = await (l === "py" ? diagnosePy : diagnoseTs)(code, tests); } catch { return; } // analyseur indisponible : rien à souligner
+  try { list = await ({ py: diagnosePy, ts: diagnoseTs, java: diagnoseJava })[l](code, tests); } catch { return; } // analyseur indisponible : rien à souligner
   if (seq !== diagSeq || l !== lang) return; // le texte a changé entre-temps
   for (const m of diagMarks) m.clear();
   diagMarks = [];
@@ -950,6 +1116,9 @@ async function run(remote) {
     if (lang === "py") {
       if (!pyPromise) log("Chargement de Python…", "sys");
       await runPython(code, tests);
+    } else if (lang === "java") {
+      if (!javaWorker) log("Chargement de Java…", "sys");
+      await runJava(code, tests);
     } else await runTs(code, tests);
   } catch (e) { log(String(e && e.message || e), "err"); }
   if (stats.total) log(`\nTests réussis : ${stats.ok}/${stats.total}`, stats.ok === stats.total ? "ok" : "ko");
