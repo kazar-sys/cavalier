@@ -1,5 +1,5 @@
 // Compilateur Java (javac + TeaVM, https://github.com/konsoletyper/teavm-javac) dans un worker.
-// Reçoit { id, files: { "Main.java": source… }, wasm } et répond { id, ok, diags, wasm } ;
+// Reçoit { files: { "Main.java": source… }, wasm } et répond { ok, diags, wasm }, une demande à la fois ;
 // sans wasm, il ne fait que vérifier le code.
 const files = (async () => {
   const bin = async name => {
@@ -23,18 +23,15 @@ let ready;
 function renew() { ready = create(); ready.catch(() => {}); } // l'erreur est renvoyée à chaque demande
 renew();
 
-let last = Promise.resolve(); // une demande à la fois
-onmessage = ({ data }) => { last = last.then(() => handle(data)); };
-
-async function handle({ id, files, wasm }) {
+onmessage = async ({ data: { files, wasm } }) => {
   try {
     let res;
     try { res = await compile(files, wasm); }
     catch { renew(); res = await compile(files, wasm); } // compilateur planté : un second essai avec un neuf
-    postMessage({ id, ...res });
-  } catch (e) { postMessage({ id, error: String(e && e.message || e) }); }
+    postMessage(res);
+  } catch (e) { postMessage({ error: String(e && e.message || e) }); }
   if (wasm) renew();
-}
+};
 
 async function compile(files, wasm) {
   const compiler = await ready, diags = [];
